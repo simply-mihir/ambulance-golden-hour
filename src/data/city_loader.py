@@ -43,6 +43,7 @@ class CityDataset:
     node_pop: dict[int, float]
     node_ward: dict[int, Ward]
     total_population: float
+    data_source: str = "osmnx"
 
 
 def _extract_hospital_coords(row: Any) -> tuple[float, float] | None:
@@ -196,9 +197,11 @@ def load_bengaluru_dataset(
                     node_id=snapped,
                 )
             )
+        data_source = "osmnx"
     except Exception as exc:
         print(f"[city_loader] Overpass unavailable ({exc}); building realistic Bengaluru fallback network.")
         road_graph, hospitals = _build_bengaluru_fallback_network()
+        data_source = "fallback"
 
     # 3. Assign ward populations to road nodes
     node_pop, node_ward = assign_ward_populations_to_nodes(road_graph, BENGALURU_WARDS)
@@ -214,6 +217,7 @@ def load_bengaluru_dataset(
         node_pop=node_pop,
         node_ward=node_ward,
         total_population=total_pop,
+        data_source=data_source,
     )
 
     with cache_file.open("wb") as f:

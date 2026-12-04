@@ -372,7 +372,8 @@
       const res = await fetch(`/api/overview?k=${currentK}&threshold=${currentThreshold}`);
       const data = await res.json();
 
-      document.getElementById("city-badge").textContent = `${data.city} OSM`;
+      const sourceLabel = data.data_source === "fallback" ? "Fallback Mesh" : "Live OSM";
+      document.getElementById("city-badge").textContent = `${data.city} · ${sourceLabel}`;
       document.getElementById("graph-meta").textContent =
         `${(data.graph_stats.nodes / 1000).toFixed(1)}k nodes`;
       document.getElementById("wow-headline").textContent = data.wow_headline;

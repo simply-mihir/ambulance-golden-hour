@@ -148,6 +148,7 @@ class CityService:
 
         return {
             "city": self.dataset.city_name,
+            "data_source": getattr(self.dataset, "data_source", "osmnx"),
             "center": list(self.dataset.center),
             "graph_stats": {
                 "nodes": len(self.dataset.graph.nodes),
