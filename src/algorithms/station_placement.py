@@ -5,15 +5,16 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-from src.algorithms.graph import RoadGraph
+from src.algorithms.graph import RoadGraph, haversine_meters
 from src.algorithms.multi_source import MultiSourceResult, multi_source_dijkstra
 
 
 @dataclass
 class PlacedStation:
-    """A recommended new ambulance station with marginal and cumulative impact."""
+    """A recommended new ambulance station with marginal gain and beneficiary ward breakdown."""
 
     rank: int
+    candidate_id: str
     node_id: int
     lat: float
     lon: float
@@ -21,6 +22,7 @@ class PlacedStation:
     newly_covered_population: float
     cumulative_newly_covered: float
     coverage_pct_after: float
+    beneficiary_wards: list[str]
 
 
 @dataclass
@@ -31,6 +33,8 @@ class PlacementPlan:
     baseline_covered_population: float
     total_population: float
     baseline_coverage_pct: float
+    candidate_strategy: str
+    min_candidate_spacing_m: float
     stations: list[PlacedStation]
 
 
@@ -38,33 +42,51 @@ def select_candidate_nodes(
     graph: RoadGraph,
     uncovered_nodes: set[int],
     node_pop: dict[int, float],
-    grid_size_deg: float = 0.006,
+    min_candidate_spacing_m: float = 1000.0,
     max_candidates: int = 250,
+    strategy: str = "underserved_population",
 ) -> list[int]:
-    """Select one representative road node per spatial grid cell in uncovered areas.
+    """Select spatially separated candidate road nodes from underserved regions.
 
-    Prioritizes grid cells with the highest uncovered population.
+    Uses spatial grid aggregation + minimum spacing filter so candidates do not cluster.
     """
     if not uncovered_nodes:
         return []
 
-    cells: dict[tuple[int, int], tuple[float, int, float]] = {}
-    # cell -> (total_uncovered_pop_in_cell, best_node_id, best_node_pop)
-    for nid in uncovered_nodes:
-        lat, lon = graph.nodes[nid]
-        cell = (int(math.floor(lat / grid_size_deg)), int(math.floor(lon / grid_size_deg)))
-        pop = node_pop.get(nid, 0.0)
-        if cell not in cells:
-            cells[cell] = (pop, nid, pop)
-        else:
-            tot, best_nid, best_pop = cells[cell]
-            if pop > best_pop:
-                cells[cell] = (tot + pop, nid, pop)
+    if strategy == "underserved_population":
+        # Score each ~550m spatial cell by total uncovered population, pick representative node
+        grid_deg = max(0.004, min_candidate_spacing_m / 111_000.0 * 0.65)
+        cells: dict[tuple[int, int], tuple[float, int, float]] = {}
+        for nid in uncovered_nodes:
+            lat, lon = graph.nodes[nid]
+            cell = (int(math.floor(lat / grid_deg)), int(math.floor(lon / grid_deg)))
+            pop = node_pop.get(nid, 0.0)
+            if cell not in cells:
+                cells[cell] = (pop, nid, pop)
             else:
-                cells[cell] = (tot + pop, best_nid, best_pop)
+                tot, best_nid, best_pop = cells[cell]
+                if pop > best_pop:
+                    cells[cell] = (tot + pop, nid, pop)
+                else:
+                    cells[cell] = (tot + pop, best_nid, best_pop)
+        ordered = [best_nid for _, best_nid, _ in sorted(cells.values(), key=lambda x: x[0], reverse=True)]
+    else:
+        ordered = sorted(uncovered_nodes, key=lambda n: node_pop.get(n, 0.0), reverse=True)
 
-    ranked_cells = sorted(cells.values(), key=lambda x: x[0], reverse=True)
-    return [best_nid for _, best_nid, _ in ranked_cells[:max_candidates]]
+    selected: list[int] = []
+    selected_coords: list[tuple[float, float]] = []
+    for nid in ordered:
+        lat, lon = graph.nodes[nid]
+        if min_candidate_spacing_m > 0 and any(
+            haversine_meters(lat, lon, slat, slon) < min_candidate_spacing_m
+            for slat, slon in selected_coords
+        ):
+            continue
+        selected.append(nid)
+        selected_coords.append((lat, lon))
+        if len(selected) >= max_candidates:
+            break
+    return selected
 
 
 def greedy_max_coverage(
@@ -76,11 +98,10 @@ def greedy_max_coverage(
     max_k: int = 10,
     baseline: MultiSourceResult | None = None,
     reverse: bool = False,
+    min_candidate_spacing_m: float = 1000.0,
+    candidate_strategy: str = "underserved_population",
 ) -> PlacementPlan:
-    """Greedily place up to max_k new ambulance stations to maximize covered population.
-
-    Uses bounded Dijkstra from spatial candidate nodes and submodular greedy selection.
-    """
+    """Greedily place up to max_k new ambulance stations to maximize newly covered population."""
     if baseline is None:
         baseline = multi_source_dijkstra(graph, existing_sources, reverse=reverse)
 
@@ -103,12 +124,19 @@ def greedy_max_coverage(
             baseline_covered_population=baseline_covered,
             total_population=total_pop,
             baseline_coverage_pct=baseline_pct,
+            candidate_strategy=candidate_strategy,
+            min_candidate_spacing_m=min_candidate_spacing_m,
             stations=[],
         )
 
-    candidates = select_candidate_nodes(graph, still_uncovered, node_pop)
+    candidates = select_candidate_nodes(
+        graph=graph,
+        uncovered_nodes=still_uncovered,
+        node_pop=node_pop,
+        min_candidate_spacing_m=min_candidate_spacing_m,
+        strategy=candidate_strategy,
+    )
 
-    # Precompute the uncovered nodes each candidate can reach within threshold_seconds.
     reach_sets: dict[int, list[int]] = {}
     for cand in candidates:
         res = multi_source_dijkstra(
@@ -141,8 +169,16 @@ def greedy_max_coverage(
             break
 
         used_candidates.add(best_cand)
+        ward_gains: dict[str, float] = {}
         for u in reach_sets[best_cand]:
-            still_uncovered.discard(u)
+            if u in still_uncovered:
+                wname = node_ward_name.get(u, "Unknown Ward")
+                ward_gains[wname] = ward_gains.get(wname, 0.0) + node_pop.get(u, 0.0)
+                still_uncovered.discard(u)
+
+        top_wards = [
+            w for w, _ in sorted(ward_gains.items(), key=lambda item: item[1], reverse=True)[:4]
+        ]
 
         cumulative_new += best_gain
         lat, lon = graph.nodes[best_cand]
@@ -155,6 +191,7 @@ def greedy_max_coverage(
         stations.append(
             PlacedStation(
                 rank=rank,
+                candidate_id=f"C_{rank:04d}",
                 node_id=best_cand,
                 lat=lat,
                 lon=lon,
@@ -162,6 +199,7 @@ def greedy_max_coverage(
                 newly_covered_population=best_gain,
                 cumulative_newly_covered=cumulative_new,
                 coverage_pct_after=cov_pct,
+                beneficiary_wards=top_wards,
             )
         )
 
@@ -170,5 +208,7 @@ def greedy_max_coverage(
         baseline_covered_population=baseline_covered,
         total_population=total_pop,
         baseline_coverage_pct=baseline_pct,
+        candidate_strategy=candidate_strategy,
+        min_candidate_spacing_m=min_candidate_spacing_m,
         stations=stations,
     )

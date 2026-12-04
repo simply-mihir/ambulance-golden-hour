@@ -133,7 +133,7 @@ def load_bengaluru_dataset(
 ) -> CityDataset:
     """Load Bengaluru's road network, hospitals, and ward populations (cached after first fetch)."""
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    cache_file = CACHE_DIR / f"bengaluru_{radius_m}m.pkl"
+    cache_file = CACHE_DIR / f"bengaluru_{radius_m}m_v2.pkl"
 
     if cache_file.exists() and not force_refresh:
         with cache_file.open("rb") as f:

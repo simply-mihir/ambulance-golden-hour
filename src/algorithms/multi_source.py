@@ -30,7 +30,7 @@ def multi_source_dijkstra(
         graph: Directed RoadGraph.
         sources: List of hospital / ambulance station node IDs.
         max_time_seconds: Optional cutoff; nodes beyond this travel time are not expanded.
-        reverse: If True, traverse incoming edges (useful when measuring time *to* hospitals).
+        reverse: If True, traverse incoming edges (location -> hospital travel time).
     """
     dist: dict[int, float] = {}
     nearest_source: dict[int, int] = {}
@@ -45,14 +45,12 @@ def multi_source_dijkstra(
             pq.push(0.0, s)
 
     while pq:
-        d, u = pq.pop()
-        if d > dist.get(u, math.inf):
-            continue
+        d, u = pq.pop_min()
         if max_time_seconds is not None and d > max_time_seconds:
             continue
 
         src_u = nearest_source[u]
-        for v, weight in graph.neighbors(u, reverse=reverse):
+        for v, weight, _ in graph.neighbors(u, reverse=reverse):
             nd = d + weight
             if max_time_seconds is not None and nd > max_time_seconds:
                 continue
