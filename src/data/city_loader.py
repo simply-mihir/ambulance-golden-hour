@@ -15,7 +15,7 @@ from src.algorithms.graph import RoadGraph, haversine_meters
 from src.data.wards import BENGALURU_WARDS, Ward, assign_ward_populations_to_nodes
 
 DEFAULT_CENTER = (12.9716, 77.5946)  # Bengaluru city center
-DEFAULT_RADIUS_M = 12000  # 12 km radius (~450 sq km metro core)
+DEFAULT_RADIUS_M = 8000  # 8 km radius (~200 sq km dense metro core)
 CACHE_DIR = Path("data/cache")
 
 
