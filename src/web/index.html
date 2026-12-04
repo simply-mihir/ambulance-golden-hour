@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Golden Hour — Ambulance Coverage &amp; Station Placement</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --panel: #111827;
+      --panel-2: #182234;
+      --border: #243044;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --green: #10b981;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --cyan: #06b6d4;
+      --indigo: #6366f1;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: grid;
+      grid-template-columns: 400px 1fr;
+      overflow: hidden;
+    }
+    aside {
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      padding: 18px;
+      overflow-y: auto;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .brand h1 {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .badge {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(6, 182, 212, 0.14);
+      color: var(--cyan);
+      border: 1px solid rgba(6, 182, 212, 0.35);
+    }
+    .subtitle {
+      font-size: 12.5px;
+      color: var(--muted);
+      line-height: 1.45;
+      margin-top: 4px;
+    }
+    .wow-card {
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.16), rgba(6, 182, 212, 0.12));
+      border: 1px solid rgba(16, 185, 129, 0.4);
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-size: 13.5px;
+      font-weight: 600;
+      line-height: 1.4;
+      color: #ecfdf5;
+    }
+    .card {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .card-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .kpi {
+      background: rgba(11, 15, 23, 0.55);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 10px;
+    }
+    .kpi-label { font-size: 11px; color: var(--muted); }
+    .kpi-val { font-size: 18px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+    .kpi-val.green { color: var(--green); }
+    .kpi-val.cyan { color: var(--cyan); }
+
+    .control-row {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .segmented {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .seg-btn {
+      background: rgba(11, 15, 23, 0.7);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 7px 10px;
+      border-radius: 7px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .seg-btn.active {
+      background: var(--indigo);
+      border-color: #818cf8;
+      color: #fff;
+    }
+    .slider-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--cyan);
+      cursor: pointer;
+    }
+    .list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      max-height: 210px;
+      overflow-y: auto;
+    }
+    .list-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: rgba(11, 15, 23, 0.55);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 7px 10px;
+      font-size: 12px;
+      gap: 8px;
+    }
+    .station-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: var(--cyan);
+      color: #042f2e;
+      font-weight: 800;
+      font-size: 11px;
+      flex-shrink: 0;
+    }
+    .route-box {
+      font-size: 12.5px;
+      line-height: 1.5;
+    }
+    .route-metric {
+      display: flex;
+      justify-content: space-between;
+      padding: 3px 0;
+      border-bottom: 1px dashed rgba(255,255,255,0.07);
+    }
+    .route-metric:last-child { border-bottom: none; }
+
+    main {
+      position: relative;
+      height: 100vh;
+      width: 100%;
+    }
+    #map {
+      height: 100%;
+      width: 100%;
+      background: #090d14;
+    }
+    .map-legend {
+      position: absolute;
+      bottom: 20px;
+      right: 20px;
+      z-index: 1000;
+      background: rgba(17, 24, 39, 0.92);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .legend-row { display: flex; align-items: center; gap: 8px; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+    .map-hint {
+      position: absolute;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 1000;
+      background: rgba(17, 24, 39, 0.9);
+      border: 1px solid var(--border);
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      color: var(--text);
+      pointer-events: none;
+    }
+    .station-marker-icon {
+      background: #06b6d4;
+      color: #03151e;
+      border: 2px solid #fff;
+      border-radius: 50%;
+      font-weight: 800;
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 14px rgba(6, 182, 212, 0.8);
+    }
+  </style>
+</head>
+<body>
+  <aside>
+    <div>
+      <div class="brand">
+        <h1>Golden Hour</h1>
+        <span class="badge" id="city-badge">Bengaluru OSM</span>
+      </div>
+      <p class="subtitle">
+        Multi-source Dijkstra response heatmap &amp; greedy max-coverage station planner.
+      </p>
+    </div>
+
+    <div class="wow-card" id="wow-headline">
+      Loading city road network &amp; hospitals...
+    </div>
+
+    <div class="card control-row">
+      <div class="card-title">
+        <span>Target Response Window</span>
+        <span id="graph-meta"></span>
+      </div>
+      <div class="segmented">
+        <button class="seg-btn active" data-threshold="10">10 min (Critical)</button>
+        <button class="seg-btn" data-threshold="20">20 min (Extended)</button>
+      </div>
+
+      <div class="slider-header" style="margin-top: 6px;">
+        <span>Add New Ambulance Stations</span>
+        <span style="color: var(--cyan);" id="k-label">k = 0</span>
+      </div>
+      <input type="range" id="k-slider" min="0" max="8" value="0" step="1" />
+
+      <div class="card-title" style="margin-top: 6px; margin-bottom: 2px;">
+        <span>Click-to-Route Algorithm</span>
+      </div>
+      <div class="segmented">
+        <button class="seg-btn algo-btn active" data-algo="astar">A* (Haversine)</button>
+        <button class="seg-btn algo-btn" data-algo="dijkstra">Dijkstra</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span>City Coverage Impact</span></div>
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="kpi-label">Baseline Coverage</div>
+          <div class="kpi-val" id="kpi-base">—</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">With +<span id="kpi-k">0</span> Stations</div>
+          <div class="kpi-val green" id="kpi-new">—</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Newly Covered</div>
+          <div class="kpi-val cyan" id="kpi-gain">0</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Existing Hospitals</div>
+          <div class="kpi-val" id="kpi-hosp">—</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="route-card">
+      <div class="card-title"><span>Clicked Location Route</span></div>
+      <div class="route-box" id="route-info">
+        Click anywhere on the map to compute the shortest-time ambulance route and compare A* vs Dijkstra.
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>Recommended Stations</span>
+        <span id="station-count-label">0 added</span>
+      </div>
+      <div class="list" id="stations-list">
+        <div style="font-size: 12px; color: var(--muted);">Move the slider above to place new stations.</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span>Most Underserved Wards</span></div>
+      <div class="list" id="wards-list"></div>
+    </div>
+  </aside>
+
+  <main>
+    <div class="map-hint">Click anywhere on the map to trace the nearest ambulance route</div>
+    <div id="map"></div>
+    <div class="map-legend">
+      <div style="font-weight: 700; margin-bottom: 2px;">Response Time</div>
+      <div class="legend-row"><span class="dot" style="background: #10b981;"></span> &le; 10 min (Golden Window)</div>
+      <div class="legend-row"><span class="dot" style="background: #f59e0b;"></span> 10 – 20 min (Moderate Delay)</div>
+      <div class="legend-row"><span class="dot" style="background: #ef4444;"></span> &gt; 20 min (Ambulance Desert)</div>
+      <div class="legend-row"><span class="dot" style="background: #ffffff; border: 2px solid #ef4444;"></span> Existing Hospital</div>
+      <div class="legend-row"><span class="dot" style="background: #06b6d4; border: 2px solid #ffffff;"></span> Recommended New Station</div>
+    </div>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const map = L.map("map", { preferCanvas: true }).setView([12.9716, 77.5946], 12);
+    L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
+      attribution: "&copy; OpenStreetMap &copy; CARTO",
+      maxZoom: 19,
+    }).addTo(map);
+
+    const canvasRenderer = L.canvas({ padding: 0.5 });
+    const heatLayer = L.layerGroup().addTo(map);
+    const hospitalLayer = L.layerGroup().addTo(map);
+    const stationLayer = L.layerGroup().addTo(map);
+    const routeLayer = L.layerGroup().addTo(map);
+
+    let currentK = 0;
+    let currentThreshold = 10;
+    let currentAlgo = "astar";
+    let lastClicked = null;
+    let hospitalsRendered = false;
+
+    function colorForMinutes(mins) {
+      if (mins <= 10) return "#10b981";
+      if (mins <= 20) return "#f59e0b";
+      return "#ef4444";
+    }
+
+    async function loadOverview() {
+      const res = await fetch(`/api/overview?k=${currentK}&threshold=${currentThreshold}`);
+      const data = await res.json();
+
+      document.getElementById("city-badge").textContent = `${data.city} OSM`;
+      document.getElementById("graph-meta").textContent =
+        `${(data.graph_stats.nodes / 1000).toFixed(1)}k nodes`;
+      document.getElementById("wow-headline").textContent = data.wow_headline;
+
+      document.getElementById("kpi-base").textContent = `${data.metrics.baseline_coverage_pct}%`;
+      document.getElementById("kpi-k").textContent = data.k;
+      document.getElementById("kpi-new").textContent = `${data.metrics.total_coverage_pct}%`;
+      document.getElementById("kpi-gain").textContent =
+        data.k > 0 ? `+${data.metrics.newly_covered_formatted}` : "0";
+      document.getElementById("kpi-hosp").textContent = data.graph_stats.hospitals;
+
+      const slider = document.getElementById("k-slider");
+      slider.max = data.max_k;
+
+      // Render response-time heatmap points on Canvas
+      heatLayer.clearLayers();
+      for (const [lat, lon, mins] of data.heatmap) {
+        const color = colorForMinutes(mins);
+        L.circleMarker([lat, lon], {
+          renderer: canvasRenderer,
+          radius: 5.5,
+          fillColor: color,
+          fillOpacity: 0.42,
+          stroke: false,
+          interactive: false,
+        }).addTo(heatLayer);
+      }
+
+      // Render existing hospitals once
+      if (!hospitalsRendered) {
+        hospitalLayer.clearLayers();
+        for (const h of data.hospitals) {
+          L.circleMarker([h.lat, h.lon], {
+            renderer: canvasRenderer,
+            radius: 4.5,
+            fillColor: "#ffffff",
+            color: "#ef4444",
+            weight: 1.8,
+            fillOpacity: 0.95,
+          })
+            .bindTooltip(`<b>${h.name}</b><br/>Existing Hospital`)
+            .addTo(hospitalLayer);
+        }
+        hospitalsRendered = true;
+      }
+
+      // Render recommended new stations
+      stationLayer.clearLayers();
+      const stationsList = document.getElementById("stations-list");
+      document.getElementById("station-count-label").textContent = `${data.placed_stations.length} added`;
+
+      if (data.placed_stations.length === 0) {
+        stationsList.innerHTML =
+          '<div style="font-size: 12px; color: var(--muted);">Move the slider above to place new stations.</div>';
+      } else {
+        stationsList.innerHTML = "";
+        for (const s of data.placed_stations) {
+          const icon = L.divIcon({
+            className: "station-marker-icon",
+            html: `${s.rank}`,
+            iconSize: [24, 24],
+            iconAnchor: [12, 12],
+          });
+          L.marker([s.lat, s.lon], { icon })
+            .bindTooltip(
+              `<b>New Station #${s.rank}</b> (${s.ward})<br/>+${s.newly_covered_formatted} people covered`
+            )
+            .addTo(stationLayer);
+
+          const item = document.createElement("div");
+          item.className = "list-item";
+          item.innerHTML = `
+            <div style="display:flex; align-items:center; gap:8px;">
+              <span class="station-pill">${s.rank}</span>
+              <div>
+                <div style="font-weight:600;">${s.ward}</div>
+                <div style="color:var(--muted); font-size:11px;">Total coverage: ${s.coverage_pct_after}%</div>
+              </div>
+            </div>
+            <div style="color:var(--cyan); font-weight:700;">+${s.newly_covered_formatted}</div>
+          `;
+          stationsList.appendChild(item);
+        }
+      }
+
+      // Render underserved wards
+      const wardsList = document.getElementById("wards-list");
+      wardsList.innerHTML = "";
+      for (const w of data.underserved_wards) {
+        const item = document.createElement("div");
+        item.className = "list-item";
+        item.innerHTML = `
+          <div>
+            <div style="font-weight:600;">${w.ward}</div>
+            <div style="color:var(--muted); font-size:11px;">Avg ${w.avg_response_min} min · ${w.coverage_pct}% covered</div>
+          </div>
+          <div style="color:var(--amber); font-weight:600;">${(w.uncovered_population / 100000).toFixed(2)}L out</div>
+        `;
+        wardsList.appendChild(item);
+      }
+
+      if (lastClicked) {
+        await queryRoute(lastClicked.lat, lastClicked.lng);
+      }
+    }
+
+    async function queryRoute(lat, lon) {
+      const res = await fetch(
+        `/api/route?lat=${lat}&lon=${lon}&k=${currentK}&threshold=${currentThreshold}&algo=${currentAlgo}`
+      );
+      if (!res.ok) return;
+      const data = await res.json();
+
+      routeLayer.clearLayers();
+      const lineColor = data.travel_time_min <= currentThreshold ? "#10b981" : "#f59e0b";
+      L.polyline(data.path_coords, {
+        color: lineColor,
+        weight: 4.5,
+        opacity: 0.95,
+      }).addTo(routeLayer);
+
+      L.circleMarker([data.snapped.lat, data.snapped.lon], {
+        radius: 6,
+        fillColor: "#fff",
+        color: lineColor,
+        weight: 3,
+        fillOpacity: 1,
+      }).addTo(routeLayer);
+
+      const savedBadge =
+        data.time_saved_min > 0
+          ? `<span style="color: var(--cyan); font-weight:700;">-${data.time_saved_min} min saved</span>`
+          : `<span style="color: var(--muted);">—</span>`;
+
+      document.getElementById("route-info").innerHTML = `
+        <div class="route-metric"><span>Ward</span><strong>${data.ward}</strong></div>
+        <div class="route-metric"><span>Nearest Dispatch</span><strong>${data.source.name}</strong></div>
+        <div class="route-metric">
+          <span>Travel Time</span>
+          <strong style="color:${lineColor};">${data.travel_time_min} min</strong>
+        </div>
+        <div class="route-metric"><span>Baseline Time</span><span>${data.baseline_time_min ?? "—"} min</span></div>
+        <div class="route-metric"><span>Improvement</span>${savedBadge}</div>
+        <div class="route-metric">
+          <span>Nodes Explored (A* vs Dijkstra)</span>
+          <span><b>${data.astar_nodes_explored}</b> vs ${data.dijkstra_nodes_explored}</span>
+        </div>
+      `;
+    }
+
+    map.on("click", async (e) => {
+      lastClicked = e.latlng;
+      await queryRoute(e.latlng.lat, e.latlng.lng);
+    });
+
+    document.getElementById("k-slider").addEventListener("input", (e) => {
+      currentK = Number(e.target.value);
+      document.getElementById("k-label").textContent = `k = ${currentK}`;
+    });
+    document.getElementById("k-slider").addEventListener("change", () => {
+      loadOverview();
+    });
+
+    document.querySelectorAll(".seg-btn[data-threshold]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".seg-btn[data-threshold]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        currentThreshold = Number(btn.dataset.threshold);
+        loadOverview();
+      });
+    });
+
+    document.querySelectorAll(".algo-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".algo-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        currentAlgo = btn.dataset.algo;
+        if (lastClicked) queryRoute(lastClicked.lat, lastClicked.lng);
+      });
+    });
+
+    loadOverview();
+  </script>
+</body>
+</html>
