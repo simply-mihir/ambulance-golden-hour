@@ -25,7 +25,7 @@ from src.algorithms.analytics import (
 from src.algorithms.graph import haversine_meters
 from src.algorithms.multi_source import MultiSourceResult, multi_source_dijkstra
 from src.algorithms.shortest_path import astar, dijkstra
-from src.algorithms.station_placement import PlacementPlan, greedy_max_coverage
+from src.algorithms.station_placement import PlacementPlan, coverage_value, greedy_max_coverage
 from src.config import load_config
 from src.data.city_loader import CACHE_DIR, CityDataset, load_bengaluru_dataset
 
@@ -33,7 +33,14 @@ WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 
 Mode = Literal["hospital_access", "ambulance_reach"]
 Scenario = Literal["free_flow", "normal", "peak"]
-Strategy = Literal["underserved_population", "top_population_nodes"]
+# "equity_weighted" picks sites from underserved clusters but up-weights people in wards that
+# start with low coverage. It travels in the same field as the candidate strategy.
+Strategy = Literal["underserved_population", "top_population_nodes", "equity_weighted"]
+STRATEGY_NOTES = {
+    "underserved_population": "Maximise people newly covered; candidates from the biggest underserved clusters.",
+    "top_population_nodes": "Maximise people newly covered; candidates are the most populous underserved nodes.",
+    "equity_weighted": "Maximise equity-weighted coverage: people in low-coverage wards count more.",
+}
 MODE_NOTES = {
     "hospital_access": "Estimated road time from each location to its nearest hospital.",
     "ambulance_reach": (
@@ -123,6 +130,26 @@ def _memo(fn):
     return wrapper
 
 
+def _equity_metrics(rows: Any) -> dict[str, Any]:
+    """Spread of coverage across wards of at least 5,000 people (tiny wards are too noisy)."""
+    wards = sorted(
+        (r for r in rows if not r.get("unassigned") and r["total_population"] >= 5000),
+        key=lambda r: r["coverage_pct"],
+    )
+    if not wards:
+        return {}
+    below = [w for w in wards if w["coverage_pct"] < 80.0]
+    return {
+        "wards_considered": len(wards),
+        "worst_ward": wards[0]["ward"],
+        "worst_ward_coverage_pct": wards[0]["coverage_pct"],
+        "p10_ward_coverage_pct": wards[len(wards) // 10]["coverage_pct"],
+        "median_ward_coverage_pct": wards[len(wards) // 2]["coverage_pct"],
+        "wards_below_80_pct": len(below),
+        "people_in_wards_below_80_pct": sum(w["total_population"] for w in below),
+    }
+
+
 class CityService:
     """Holds loaded city graph, cached multi-source coverage maps, and greedy placement plans."""
 
@@ -157,6 +184,8 @@ class CityService:
         scenario: str = "normal",
     ) -> PlacementPlan:
         key = (threshold_min, candidate_strategy, min_candidate_spacing_m, scenario)
+        equity = candidate_strategy == "equity_weighted"
+        generation = "underserved_population" if equity else candidate_strategy
         with self._lock:  # concurrent requests wait for one build instead of repeating it
             if key not in self._plans:
                 if len(self._plans) >= 64:
@@ -171,10 +200,28 @@ class CityService:
                     max_k=10,
                     baseline=self.reach_coverage,
                     min_candidate_spacing_m=min_candidate_spacing_m,
-                    candidate_strategy=candidate_strategy,
+                    candidate_strategy=generation,
                     max_candidates=load_config()["optimization"]["max_candidates"],
+                    node_multiplier=self._equity_multiplier(threshold_min, scenario) if equity else None,
+                    objective="equity" if equity else "population",
                 )
         return self._plans[key]
+
+    def _equity_multiplier(self, threshold_min: int, scenario: str) -> dict[int, float]:
+        """1 + lambda * (1 - baseline ward coverage): people in poorly covered wards weigh more."""
+        lam = float(load_config()["optimization"]["equity_lambda"])
+        rows = compute_ward_metrics(
+            self.dataset, self.reach_coverage, float(threshold_min), _time_scale(scenario)
+        )
+        cov = {r["ward_id"]: r["coverage_pct"] / 100.0 for r in rows}
+        return {
+            nid: 1.0 + lam * (1.0 - cov.get(w.id, 1.0)) for nid, w in self.dataset.node_ward.items()
+        }
+
+    @staticmethod
+    def _sites(plan: PlacementPlan, k: int) -> list[Any]:
+        """The k recommended stations (greedy plus swap refinement), best contribution first."""
+        return plan.select(k).stations if k > 0 else []
 
     def get_coverage(self, stations: list[Any], mode: Mode) -> MultiSourceResult:
         if mode == "hospital_access":
@@ -206,7 +253,7 @@ class CityService:
         mode = _resolve_mode(mode, k)
         if mode == "hospital_access":
             k = 0  # proposed ambulance stations never count as hospitals
-        return plan, k, mode, self.get_coverage(plan.stations[:k], mode)
+        return plan, k, mode, self.get_coverage(self._sites(plan, k), mode)
 
     def meta(self) -> dict[str, Any]:
         return {
@@ -251,7 +298,7 @@ class CityService:
             threshold_min, 8, scenario, candidate_strategy, min_candidate_spacing_m
         )
 
-        active = plan.stations[:k_clamped]
+        active = self._sites(plan, k_clamped)
         newly_covered = active[-1].cumulative_newly_covered if active else 0.0
         if k_clamped > 0:
             wow_headline = (
@@ -349,7 +396,7 @@ class CityService:
                     "marginal_population_gain": round(s.newly_covered_population),
                     "beneficiary_wards": s.beneficiary_wards,
                 }
-                for s in plan.stations[:k_clamped]
+                for s in self._sites(plan, k_clamped)
             ],
         }
 
@@ -433,7 +480,7 @@ class CityService:
         _validate_threshold(threshold_min)
         plan = self.get_plan(threshold_min, candidate_strategy, min_candidate_spacing_m, scenario)
         k_clamped = max(0, min(k, len(plan.stations)))
-        active = plan.stations[:k_clamped]
+        active = self._sites(plan, k_clamped)
         scale = _time_scale(scenario)
         newly_covered = round(active[-1].cumulative_newly_covered) if active else 0
         baseline_cov_pop = round(plan.baseline_covered_population)
@@ -488,7 +535,32 @@ class CityService:
         else:
             wow_headline = f"Baseline coverage at {threshold_min} min is {round(plan.baseline_coverage_pct, 2)}%"
 
+        sel = plan.select(k_clamped) if k_clamped > 0 else None
+        optimality = None
+        if sel is not None:
+            greedy_people = round(coverage_value(plan.reach_sets, plan.node_pop, sel.greedy_sites))
+            optimality = {
+                "method": "lazy greedy + 1-swap local search",
+                "objective": plan.objective,
+                "swaps_applied": sel.swaps,
+                "greedy_newly_covered_population": greedy_people,
+                "refined_newly_covered_population": newly_covered,
+                "improvement_over_greedy_pct": round(sel.improvement_over_greedy_pct, 2),
+                "certified_fraction_of_optimum": round(sel.certified_ratio, 4),
+                "candidates_considered": len(plan.reach_sets),
+                "note": (
+                    "Fraction is a proven lower bound on achieved / best possible over the same "
+                    "candidate sites (submodular marginal-gain bound)."
+                ),
+            }
+        equity = {
+            "before": _equity_metrics(wards_before.values()),
+            "after": _equity_metrics(wards_after.values()),
+        }
         return {
+            "strategy_note": STRATEGY_NOTES[candidate_strategy],
+            "optimality": optimality,
+            "equity": equity,
             "threshold_min": threshold_min,
             "k": k_clamped,
             "mode": "ambulance_reach",
@@ -545,15 +617,16 @@ class CityService:
                 "coverage_pct": round(plan.baseline_coverage_pct, 2),
             }
         ]
-        for s in plan.stations[:max_k]:
+        for k in range(1, min(max_k, len(plan.stations)) + 1):
+            last = plan.select(k).stations[-1]  # each k is refined on its own, so not nested
             points.append(
                 {
-                    "k": s.rank,
+                    "k": k,
                     "covered_population": round(
-                        plan.baseline_covered_population + s.cumulative_newly_covered
+                        plan.baseline_covered_population + last.cumulative_newly_covered
                     ),
-                    "newly_covered_population": round(s.cumulative_newly_covered),
-                    "coverage_pct": round(s.coverage_pct_after, 2),
+                    "newly_covered_population": round(last.cumulative_newly_covered),
+                    "coverage_pct": round(last.coverage_pct_after, 2),
                 }
             )
         return {"threshold_min": threshold_min, "points": points}
@@ -609,7 +682,7 @@ class CityService:
             src_name = hosp.name
             src_type = "hospital"
         else:
-            matched = next((s for s in plan.stations[:k_clamped] if s.node_id == source_node), None)
+            matched = next((s for s in self._sites(plan, k_clamped) if s.node_id == source_node), None)
             src_id = matched.candidate_id if matched else f"C_{source_node}"
             src_name = f"New Station #{matched.rank} ({matched.ward_name})" if matched else "New Station"
             src_type = "new_station"

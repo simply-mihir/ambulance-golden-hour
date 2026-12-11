@@ -6,6 +6,12 @@
       "runtimeExecutable": ".venv/bin/uvicorn",
       "runtimeArgs": ["src.api.app:app", "--host", "127.0.0.1", "--port", "8000"],
       "port": 8000
+    },
+    {
+      "name": "goldenhour-streamlit",
+      "runtimeExecutable": ".venv/bin/streamlit",
+      "runtimeArgs": ["run", "dashboard/streamlit_app.py", "--server.port", "8501"],
+      "port": 8501
     }
   ]
 }

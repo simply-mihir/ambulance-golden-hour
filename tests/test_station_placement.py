@@ -94,3 +94,73 @@ def test_greedy_max_coverage_k0_and_k2_invariants() -> None:
     assert s2.cumulative_newly_covered == s1.newly_covered_population + s2.newly_covered_population
     assert s2.coverage_pct_after >= s1.coverage_pct_after >= plan2.baseline_coverage_pct
     assert s1.beneficiary_wards == ["North East"]
+
+
+def _trap_instance():
+    """Greedy takes X (6 items) and ends with 8; the optimum is A + B with 10."""
+    a = [f"a{i}" for i in range(5)]
+    b = [f"b{i}" for i in range(5)]
+    items = {name: n for n, name in enumerate(a + b)}
+    reach = {
+        1: [items[x] for x in a[:3] + b[:3]],  # X: big but overlaps both
+        2: [items[x] for x in a],  # A
+        3: [items[x] for x in b],  # B
+    }
+    return reach, {n: 1.0 for n in items.values()}
+
+
+def test_swap_refinement_escapes_greedy_trap_and_bound_certifies() -> None:
+    from src.algorithms.station_placement import (
+        coverage_value, lazy_greedy, swap_refine, upper_bound,
+    )
+
+    reach, weight = _trap_instance()
+    greedy = lazy_greedy(reach, weight, 2)
+    assert greedy[0] == 1 and coverage_value(reach, weight, greedy) == 8.0
+    refined, swaps = swap_refine(reach, weight, greedy)
+    assert swaps == 1 and sorted(refined) == [2, 3]
+    assert coverage_value(reach, weight, refined) == 10.0
+    # The bound never undercuts the true optimum (10) and certifies the refined set here.
+    assert upper_bound(reach, weight, refined, 2) >= 10.0
+    assert upper_bound(reach, weight, greedy, 2) >= 10.0
+
+
+def test_lazy_greedy_matches_plain_greedy_on_random_instances() -> None:
+    import random
+
+    from src.algorithms.station_placement import coverage_value, lazy_greedy
+
+    rng = random.Random(11)
+    for _ in range(30):
+        n = 40
+        weight = {u: rng.uniform(1, 9) for u in range(n)}
+        reach = {c: rng.sample(range(n), rng.randint(3, 15)) for c in range(12)}
+        k = rng.randint(1, 5)
+        covered: set[int] = set()
+        plain: list[int] = []
+        for _ in range(k):
+            gains = {c: sum(weight[u] for u in r if u not in covered) for c, r in reach.items() if c not in plain}
+            best = max(gains, key=lambda c: (gains[c], -c))
+            if gains[best] <= 0:
+                break
+            plain.append(best)
+            covered.update(reach[best])
+        lazy = lazy_greedy(reach, weight, k)
+        assert coverage_value(reach, weight, lazy) == coverage_value(reach, weight, plain)
+
+
+def test_equity_multiplier_shifts_choice_to_the_poorly_covered_ward() -> None:
+    g, node_pop, node_ward = _build_two_cluster_graph()
+    # Node 10-12 (50k each) beat 20-21 (30k each) on raw people. Make the south-west ward matter more.
+    plain = greedy_max_coverage(
+        graph=g, existing_sources=[0], node_pop=node_pop, node_ward_name=node_ward,
+        threshold_seconds=600.0, max_k=1,
+    )
+    boosted = greedy_max_coverage(
+        graph=g, existing_sources=[0], node_pop=node_pop, node_ward_name=node_ward,
+        threshold_seconds=600.0, max_k=1, node_multiplier={20: 4.0, 21: 4.0}, objective="equity",
+    )
+    assert plain.select(1).stations[0].ward_name == "North East"
+    pick = boosted.select(1).stations[0]
+    assert pick.ward_name == "South West"
+    assert pick.newly_covered_population == 60_000.0  # reported in real people, not weights

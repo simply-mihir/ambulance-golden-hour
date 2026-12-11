@@ -7,7 +7,7 @@ An interactive geospatial routing and facility-location system that identifies *
 - **Dijkstra's Algorithm & A\*** ([src/algorithms/shortest_path.py](src/algorithms/shortest_path.py)) — point-to-point shortest-time routing with an admissible Haversine travel-time heuristic, edge-length tracking, and node/edge instrumentation.
 - **Multi-Source Dijkstra** ([src/algorithms/multi_source.py](src/algorithms/multi_source.py)) — simultaneous wave expansion from all existing hospitals/stations to compute city-wide response times and catchments.
 - **Population-Weighted Analytics** ([src/algorithms/analytics.py](src/algorithms/analytics.py)) — population-weighted mean, median, p90, 4-tier travel-time bands (`0-10`, `10-20`, `20-30`, `30+`), ward rankings, and hospital catchments.
-- **Greedy Maximum-Coverage Placement** ([src/algorithms/station_placement.py](src/algorithms/station_placement.py)) — spatially spaced candidate generation (`min_candidate_spacing_m`) and submodular greedy selection with per-site marginal gains and beneficiary wards.
+- **Station siting** ([src/algorithms/station_placement.py](src/algorithms/station_placement.py)) — lazy-greedy (CELF) maximum coverage, then a 1-swap local search that escapes greedy's classic traps, and a **certified upper bound** on the best possible coverage over the same candidates (so every plan reports "at least X% of optimal"). An optional **equity-weighted** objective up-weights people in poorly covered wards. Gains are always reported in real people.
 - **Offline Benchmark Suite** ([scripts/benchmark_algorithms.py](scripts/benchmark_algorithms.py)) — compares custom Dijkstra, custom A*, and NetworkX reference shortest paths across random OD queries.
 
 ## 7-Page Dashboard (`http://127.0.0.1:8000`)
@@ -18,6 +18,14 @@ An interactive geospatial routing and facility-location system that identifies *
 5. **Station Optimization**: Interactive `k` & spacing controls, purple numbered station markers, marginal gains, and site explainability.
 6. **Algorithm Performance**: Dijkstra vs A* latency/explored-nodes charts and NetworkX verification status.
 7. **Before / After**: Synchronized side-by-side baseline vs optimized maps and ward-level improvement breakdown.
+
+## Two dashboards, one engine
+
+- **HTML dashboard** (`uvicorn`, port 8000): the original 7-page Leaflet interface, unchanged.
+- **Streamlit dashboard** (`streamlit run dashboard/streamlit_app.py`): a second front end over the same
+  `CityService`, so every figure matches. Pages: overview, coverage map, station siting (with optimality
+  certificate and fairness table), wards and equity, hospitals, algorithms with a live route finder, and an
+  assumptions page that embeds the sensitivity and robustness studies.
 
 ## Quickstart (Python 3.11+)
 
@@ -32,9 +40,17 @@ python -m scripts.precompute            # headline metrics + data/processed arti
 uvicorn src.api.app:app --host 127.0.0.1 --port 8000
 ```
 
-The first start downloads OpenStreetMap data (about 5 to 30 minutes and 2 GB of RAM for the 18 km area; cached afterwards). If Overpass is unreachable, a
-**synthetic** fallback mesh is built and cached; the header then says
-"Fallback Mesh". Retry live data with `python -m src.data.city_loader`.
+The repository ships a compact road-network snapshot ([data/snapshot](data/snapshot), 7.6 MB,
+OpenStreetMap extract) and the population and ward files, so a fresh clone needs **no downloads**. The
+first start builds the processed dataset in about 45 seconds and peaks near 0.7 GB of RAM; later starts load a
+cache. To refresh from live OpenStreetMap run `python -m scripts.build_snapshot` (about 3 minutes once OSM
+responses are cached, 30+ minutes cold). If the snapshot is deleted and Overpass is unreachable the loader stops
+with an error; it never silently substitutes made-up roads.
+
+```bash
+pip install -r requirements.txt
+streamlit run dashboard/streamlit_app.py      # Streamlit dashboard on :8501
+```
 
 Settings (radius, speeds, curated hospital and population CSVs, traffic
 multipliers) are in [config/default.toml](config/default.toml).
@@ -60,15 +76,29 @@ Reproduce with `python -m scripts.precompute --scenario peak`.
 
 | Metric | Baseline | +1 station | +3 stations |
 |---|---:|---:|---:|
-| Population within 10 min | 11,023,049 | 11,366,398 | 11,724,946 |
-| Coverage % | 88.48 | 91.23 | 94.11 |
-| Weighted mean time (min) | 5.30 | 5.10 | 4.87 |
-| p90 time (min) | 10.59 | 9.57 | 8.65 |
+| Population within 10 min | 11,021,872 | 11,365,221 | 11,724,583 |
+| Coverage % | 88.47 | 91.22 | 94.11 |
+| Weighted mean time (min) | 5.30 | 5.11 | 4.87 |
+| p90 time (min) | 10.60 | 9.57 | 8.65 |
 
 Hospital access (location to nearest hospital, no new stations) is 86.97% within 10
 minutes in the same scenario. With free-flow speeds the baseline is 96.36% and three
 stations reach 98.46%. [docs/sensitivity.md](docs/sensitivity.md) shows how these move
 with the congestion multiplier and with hospitals missing from the OSM list.
+
+### How far to trust these numbers
+
+- **Siting quality is certified.** For three stations the plan is provably at least 80% of the best possible
+  coverage over the 250 candidate sites (the bound is conservative; swap refinement improves greedy by 2 to 3%
+  at k=8). The equity objective costs 0.1 to 0.3 percentage points of headline coverage and moves people out of
+  under-served wards (at k=5, 333k instead of 482k people live in wards below 80% coverage; at k=8, 202k instead of 276k).
+- **The study-area edge matters.** People within 12 km are about 99% covered already; most of the uncovered
+  12.5% live in the outer ring, where hospitals just outside the 18 km extract are not modelled
+  ([docs/robustness.md](docs/robustness.md)). Read the headline as a conservative citywide figure and the
+  recommended sites as "the periphery needs attention".
+- **Ranges, not points.** Across 25 combinations of congestion (1.0 to 1.75x) and missing hospitals (up to 20%),
+  baseline coverage spans 72 to 96% and three stations always help (+2 to +11 points). The peak-scenario sites
+  keep 85% of each scenario's best gain on average (worst 58%).
 
 Benchmark on the full graph (211k nodes): A* with ALT landmarks expands about 11.8k nodes
 per query against 103k for Dijkstra, a median 5.3x speedup, with 0 cost mismatches against

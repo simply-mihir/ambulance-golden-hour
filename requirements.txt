@@ -6,5 +6,8 @@ httpx>=0.27.0
 requests>=2.31.0
 networkx>=3.2
 shapely>=2.0
+streamlit>=1.40
+plotly>=5.24
+pandas>=2.0
 # Only for scripts/fetch_population.py:
 rasterio>=1.3

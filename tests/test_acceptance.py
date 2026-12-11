@@ -175,3 +175,33 @@ def test_ward_polygon_beats_village_polygon_and_nearest_allocation() -> None:
     pop, ward, _ = assign_grid_population_to_nodes(g, cells, polygons=polys, allocation="nearest")
     assert pop == {1: 100.0, 2: 50.0}
     assert ward[1].name == ward[2].name == "Ward"
+
+
+def test_snapshot_round_trip_preserves_graph_and_hospitals(tmp_path) -> None:
+    from src.data.snapshot import load_snapshot, save_snapshot
+
+    ds = _one_way_city()
+    save_snapshot(ds, tmp_path, explicit_speed_edge_pct=42.0)
+    g, hospitals, meta = load_snapshot(tmp_path)
+    assert set(g.nodes) == set(ds.graph.nodes) and meta["explicit_speed_edge_pct"] == 42.0
+    assert {u: sorted((v, round(t, 1), round(m, 1)) for v, t, m in e) for u, e in g.adj.items()} == {
+        u: sorted((v, round(t, 1), round(m, 1)) for v, t, m in e) for u, e in ds.graph.adj.items()
+    }
+    assert [(h.id, h.node_id) for h in hospitals] == [("H1", 1)]
+    assert g.max_speed_mps == pytest.approx(ds.graph.max_speed_mps)
+
+
+def test_optimize_reports_optimality_and_equity_blocks(monkeypatch) -> None:
+    ds = _one_way_city()
+    ds.graph.adj[1] = [(2, 900.0, 900.0)]  # node 2 now needs a station of its own
+    ds.graph.rev_adj[2] = [(1, 900.0, 900.0)]
+    monkeypatch.setattr(app_module, "_service", CityService(dataset=ds))
+    client = TestClient(app)
+    body = client.post("/api/v1/optimize", json={"threshold_min": 10, "k": 1, "scenario": "normal"}).json()
+    opt = body["optimality"]
+    assert 0.0 < opt["certified_fraction_of_optimum"] <= 1.0
+    assert opt["refined_newly_covered_population"] >= opt["greedy_newly_covered_population"] > 0
+    assert {"before", "after"} <= set(body["equity"])
+    eq = client.post("/api/v1/optimize", json={"threshold_min": 10, "k": 1, "scenario": "normal",
+                                               "candidate_strategy": "equity_weighted"})
+    assert eq.status_code == 200 and eq.json()["optimality"]["objective"] == "equity"

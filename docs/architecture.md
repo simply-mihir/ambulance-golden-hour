@@ -35,24 +35,33 @@ do not change between scenarios. They are assumptions, not measured traffic.
 | Greedy selection | O(k × total reach-set size) |
 | Nearest-node snap | O(V) linear scan |
 
+## Siting method
+
+1. Candidates: up to 250 nodes from the largest underserved clusters, at least 1 km apart.
+2. Each candidate's coverage set comes from a time-limited Dijkstra; coverage is a monotone submodular function.
+3. Lazy greedy (CELF) gives the nested plan. For the displayed k a 1-swap local search replaces any chosen site
+   by a better outside candidate until none helps.
+4. Upper bound: for any set S, OPT <= f(S) + the k largest marginal gains over S. The tightest bound over
+   all prefixes of the chosen sites is reported, so "certified fraction of optimum" is a proven lower bound on
+   achieved / best possible over the same candidates.
+5. Equity: weights `1 + lambda * (1 - ward coverage)` (lambda in `config/default.toml`) change what is
+   maximised; reported gains stay in people.
+
 ## Limitations
 
-- Times are estimated road travel times, not ambulance response times. No dispatch
-  delay, vehicle availability, live traffic or hospital capacity is modelled.
-- Population is WorldPop 2020 modelled estimates (100 m, building-constrained), not a
-  census count. Each cell is placed on its nearest road node.
-- Wards are OSM polygons and may differ from official boundaries. About 2.4% of people lie
-  outside every polygon and are not ranked.
-- Hospitals come from the OSM `emergency=yes` tag, which is community-maintained.
-  [sensitivity.md](sensitivity.md) shows the effect of missing hospitals (removing 25% moves
-  peak coverage from 87.0% to 84.6%). Supply `hospitals.curated_csv` for a vetted list.
-- OSM speeds are close to free flow. `peak` is an assumed 1.35x multiplier, not measured
-  congestion; the sensitivity table covers 0.85x to 2.0x. Compare scenarios rather than
-  trusting absolute minutes.
-- Hospital access and ambulance reach differ at k = 0 because of one-way streets and the
-  assumption that hospitals are ambulance bases. They are reported as separate modes.
-- Single city. The first build downloads OSM data and peaks near 2 GB of RAM (about 3 minutes
-  once OSM responses are cached); the running server uses about 0.8 GB.
+- Times are estimated road travel times, not ambulance response times. No dispatch delay, vehicle availability,
+  live traffic or hospital capacity is modelled.
+- Population is WorldPop 2020 modelled estimates (100 m, building-constrained), not a census count.
+- Wards are OSM polygons and may differ from official boundaries; about 2.4% of people lie outside every polygon.
+- Hospitals come from the community-maintained OSM `emergency=yes` tag ([sensitivity.md](sensitivity.md)).
+- `peak` is an assumed 1.35x multiplier; [sensitivity.md](sensitivity.md) and [robustness.md](robustness.md)
+  show 0.85x to 2.0x and the spread across scenarios.
+- The 18 km boundary excludes hospitals just outside it, so edge-ring coverage is understated
+  ([robustness.md](robustness.md)). Sites there identify where attention is needed, not exact locations.
+- The optimality certificate is relative to the candidate set, not to every road node.
+- Hospital access and ambulance reach differ at k = 0 (one-way streets, hospitals assumed to be bases).
+- Single city. A snapshot makes setup take about 45 seconds and 0.7 GB; rebuilding the OSM extract from scratch
+  is slow and peaks near 2 GB.
 
 ## A* heuristic
 

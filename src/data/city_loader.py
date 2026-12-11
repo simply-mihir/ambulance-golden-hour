@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import os
 import json
 import math
 import pickle
@@ -221,6 +222,8 @@ def load_bengaluru_dataset(force_refresh: bool = False) -> CityDataset:
     for csv_path in (hosp_cfg["curated_csv"], pop_cfg["source_csv"], pop_cfg.get("ward_geojson", "")):
         if csv_path:
             inputs.append(_resolve(csv_path).read_text(encoding="utf-8"))
+    if roads.get("snapshot") and (_resolve(roads["snapshot"]) / "meta.json").exists():
+        inputs.append((_resolve(roads["snapshot"]) / "meta.json").read_text(encoding="utf-8"))
     digest = hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()[:10]
     cache_file = CACHE_DIR / f"{city['id']}_v3_{digest}.pkl"
 
@@ -228,86 +231,97 @@ def load_bengaluru_dataset(force_refresh: bool = False) -> CityDataset:
         with cache_file.open("rb") as f:
             return pickle.load(f)
 
-    # 1. Download drivable road network from OpenStreetMap
-    ox.settings.overpass_rate_limit = False
-    ox.settings.requests_timeout = roads.get("overpass_timeout_s", 20)
-    try:
-        ox_graph = ox.graph_from_point(center, dist=radius_m, network_type=roads["network_type"], simplify=True)
-        # Keep only the largest strongly connected component so all nodes are mutually reachable
-        ox_graph = ox.truncate.largest_component(ox_graph, strongly=True)
-        explicit_speed = sum(1 for *_, d in ox_graph.edges(data=True) if d.get("maxspeed"))
-        explicit_pct = round(100.0 * explicit_speed / max(1, ox_graph.number_of_edges()), 1)
-        ox_graph = ox.add_edge_speeds(
-            ox_graph,
-            hwy_speeds=roads["fallback_speed_kph"],
-            fallback=roads["default_speed_kph"],
-        )
-        ox_graph = ox.add_edge_travel_times(ox_graph)
+    snap_dir = _resolve(roads["snapshot"]) if roads.get("snapshot") else None
+    if snap_dir and (snap_dir / "graph.npz").exists() and not os.environ.get("GOLDENHOUR_NO_SNAPSHOT"):
+        from src.data.snapshot import load_snapshot
 
-        road_graph = RoadGraph()
-        for nid, data in ox_graph.nodes(data=True):
-            road_graph.add_node(int(nid), float(data["y"]), float(data["x"]))
-
-        for u, v, data in ox_graph.edges(data=True):
-            travel_time = float(data.get("travel_time", 0.0))
-            length_m = float(data.get("length", 50.0))
-            if travel_time <= 0.0:
-                travel_time = length_m / (roads["default_speed_kph"] / 3.6)
-            road_graph.add_edge(int(u), int(v), travel_time, length_m)
-
-        road_graph.update_max_speed()
-
-        # 2. Download hospitals from OpenStreetMap
-        gdf_hospitals = ox.features_from_point(
-            center,
-            tags={"amenity": "hospital"},
-            dist=radius_m,
-        )
-
-        hospitals: list[Hospital] = []
-        seen_nodes: set[int] = set()
-        kept_coords: list[tuple[float, float]] = []
-
-        for _, row in gdf_hospitals.iterrows():
-            name = row.get("name")
-            if not isinstance(name, str) or not name.strip():
-                continue
-            tag = row.get("emergency")
-            if tag == "no" or (hosp_cfg["osm_require_emergency_yes"] and tag != "yes"):
-                continue
-            coords = _extract_hospital_coords(row)
-            if coords is None:
-                continue
-            lat, lon = coords
-            if any(haversine_meters(lat, lon, klat, klon) < 350.0 for klat, klon in kept_coords):
-                continue
-            snapped = road_graph.nearest_node(lat, lon)
-            if snapped in seen_nodes:
-                continue
-            seen_nodes.add(snapped)
-            kept_coords.append((lat, lon))
-            hospitals.append(
-                Hospital(
-                    id=f"H{len(hospitals) + 1:03d}",
-                    name=name.strip(),
-                    lat=lat,
-                    lon=lon,
-                    node_id=snapped,
-                    snap_distance_m=haversine_meters(lat, lon, *road_graph.nodes[snapped]),
-                    emergency_department=row.get("emergency") if isinstance(row.get("emergency"), str) else None,
-                )
-            )
+        road_graph, hospitals, snap_meta = load_snapshot(snap_dir)
+        explicit_pct = snap_meta.get("explicit_speed_edge_pct", 0.0)
         data_source = "osmnx"
-    except Exception as exc:
-        if not cfg["roads"].get("allow_synthetic_fallback", False):
-            raise RuntimeError(
-                f"OpenStreetMap download failed ({exc}). Retry later or raise roads.overpass_timeout_s. "
-                "Set roads.allow_synthetic_fallback = true only for offline demos."
-            ) from exc
-        print(f"[city_loader] Overpass unavailable ({exc}); building SYNTHETIC fallback network.")
-        road_graph, hospitals = _build_bengaluru_fallback_network()
-        data_source = "fallback"
-        explicit_pct = 0.0
+        used_snapshot = True
+    else:
+        used_snapshot = False
+        # 1. Download drivable road network from OpenStreetMap
+        ox.settings.overpass_rate_limit = False
+        ox.settings.requests_timeout = roads.get("overpass_timeout_s", 20)
+        try:
+            ox_graph = ox.graph_from_point(center, dist=radius_m, network_type=roads["network_type"], simplify=True)
+            # Keep only the largest strongly connected component so all nodes are mutually reachable
+            ox_graph = ox.truncate.largest_component(ox_graph, strongly=True)
+            explicit_speed = sum(1 for *_, d in ox_graph.edges(data=True) if d.get("maxspeed"))
+            explicit_pct = round(100.0 * explicit_speed / max(1, ox_graph.number_of_edges()), 1)
+            ox_graph = ox.add_edge_speeds(
+                ox_graph,
+                hwy_speeds=roads["fallback_speed_kph"],
+                fallback=roads["default_speed_kph"],
+            )
+            ox_graph = ox.add_edge_travel_times(ox_graph)
+
+            road_graph = RoadGraph()
+            for nid, data in ox_graph.nodes(data=True):
+                road_graph.add_node(int(nid), float(data["y"]), float(data["x"]))
+
+            for u, v, data in ox_graph.edges(data=True):
+                travel_time = float(data.get("travel_time", 0.0))
+                length_m = float(data.get("length", 50.0))
+                if travel_time <= 0.0:
+                    travel_time = length_m / (roads["default_speed_kph"] / 3.6)
+                road_graph.add_edge(int(u), int(v), travel_time, length_m)
+
+            road_graph.update_max_speed()
+
+            # 2. Download hospitals from OpenStreetMap
+            gdf_hospitals = ox.features_from_point(
+                center,
+                tags={"amenity": "hospital"},
+                dist=radius_m,
+            )
+
+            hospitals: list[Hospital] = []
+            seen_nodes: set[int] = set()
+            kept_coords: list[tuple[float, float]] = []
+
+            for _, row in gdf_hospitals.iterrows():
+                name = row.get("name")
+                if not isinstance(name, str) or not name.strip():
+                    continue
+                tag = row.get("emergency")
+                if tag == "no" or (hosp_cfg["osm_require_emergency_yes"] and tag != "yes"):
+                    continue
+                coords = _extract_hospital_coords(row)
+                if coords is None:
+                    continue
+                lat, lon = coords
+                if any(haversine_meters(lat, lon, klat, klon) < 350.0 for klat, klon in kept_coords):
+                    continue
+                snapped = road_graph.nearest_node(lat, lon)
+                if snapped in seen_nodes:
+                    continue
+                seen_nodes.add(snapped)
+                kept_coords.append((lat, lon))
+                hospitals.append(
+                    Hospital(
+                        id=f"H{len(hospitals) + 1:03d}",
+                        name=name.strip(),
+                        lat=lat,
+                        lon=lon,
+                        node_id=snapped,
+                        snap_distance_m=haversine_meters(lat, lon, *road_graph.nodes[snapped]),
+                        emergency_department=row.get("emergency") if isinstance(row.get("emergency"), str) else None,
+                    )
+                )
+            data_source = "osmnx"
+        except Exception as exc:
+            if not cfg["roads"].get("allow_synthetic_fallback", False):
+                raise RuntimeError(
+                    f"OpenStreetMap download failed ({exc}). Retry later or raise roads.overpass_timeout_s. "
+                    "Set roads.allow_synthetic_fallback = true only for offline demos."
+                ) from exc
+            print(f"[city_loader] Overpass unavailable ({exc}); building SYNTHETIC fallback network.")
+            road_graph, hospitals = _build_bengaluru_fallback_network()
+            data_source = "fallback"
+            explicit_pct = 0.0
+
 
     if hosp_cfg["curated_csv"]:
         hospitals = load_hospital_csv(_resolve(hosp_cfg["curated_csv"]), road_graph)
@@ -354,7 +368,7 @@ def load_bengaluru_dataset(force_refresh: bool = False) -> CityDataset:
         quality["population_not_in_network"] = quality_input - quality["population_represented"]
         quality["wards_not_represented"] = quality["wards_not_represented"][:10]
     quality["explicit_speed_edge_pct"] = explicit_pct
-    quality["road_source"] = data_source
+    quality["road_source"] = "snapshot" if used_snapshot else data_source
     if roads.get("alt_landmarks", 6) > 0 and getattr(road_graph, "landmarks", None) is None:
         from src.algorithms.landmarks import build_landmarks
 

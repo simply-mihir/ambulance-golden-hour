@@ -11,6 +11,9 @@ radius_m = 18000
 network_type = "drive"
 default_speed_kph = 30
 overpass_timeout_s = 600
+# Pre-built OSM extract; used when present so setup needs no download.
+# Rebuild it with: python -m scripts.build_snapshot
+snapshot = "data/snapshot"
 # Fail instead of silently using a synthetic mesh when Overpass is down.
 allow_synthetic_fallback = false
 # ALT landmarks tighten the A* heuristic (0 disables).
@@ -55,6 +58,8 @@ thresholds_min = [5, 10, 15, 20, 30]
 [optimization]
 max_k = 8
 max_candidates = 250
+# Equity objective: weight = 1 + lambda * (1 - baseline coverage of the person's ward).
+equity_lambda = 10.0
 min_candidate_spacing_m = 1000
 
 # Multipliers on free-flow travel time.
