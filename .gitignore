@@ -6,3 +6,5 @@ data/raw/
 data/cache/
 .DS_Store
 *.log
+data/processed/
+cache/

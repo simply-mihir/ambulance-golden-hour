@@ -2,21 +2,23 @@
 
 from __future__ import annotations
 
+import csv
+import hashlib
 import json
 import math
 import pickle
-from dataclasses import dataclass
+import time
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import osmnx as ox
 
 from src.algorithms.graph import RoadGraph, haversine_meters
+from src.config import ROOT, load_config
 from src.data.wards import BENGALURU_WARDS, Ward, assign_ward_populations_to_nodes
 
-DEFAULT_CENTER = (12.9716, 77.5946)  # Bengaluru city center
-DEFAULT_RADIUS_M = 5000  # 5 km radius (~80 sq km dense metro core)
-CACHE_DIR = Path("data/cache")
+CACHE_DIR = ROOT / "data" / "cache"
 
 
 @dataclass
@@ -28,6 +30,10 @@ class Hospital:
     lat: float
     lon: float
     node_id: int
+    snap_distance_m: float = 0.0
+    emergency_department: str | None = None
+    trauma_level: str | None = None
+    beds: str | None = None
 
 
 @dataclass
@@ -44,6 +50,71 @@ class CityDataset:
     node_ward: dict[int, Ward]
     total_population: float
     data_source: str = "osmnx"
+    quality: dict[str, Any] = field(default_factory=dict)
+
+
+def _resolve(path: str) -> Path:
+    p = Path(path)
+    return p if p.is_absolute() else ROOT / p
+
+
+def load_hospital_csv(path: Path, graph: RoadGraph) -> list[Hospital]:
+    """Load a curated emergency-hospital list. Rows marked emergency_department=no are skipped."""
+    hospitals: list[Hospital] = []
+    with path.open(newline="", encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            ed = (row.get("emergency_department") or "").strip() or None
+            if ed and ed.lower() in {"no", "false", "0"}:
+                continue
+            lat, lon = float(row["lat"]), float(row["lon"])
+            node = graph.nearest_node(lat, lon)
+            hospitals.append(
+                Hospital(
+                    id=row["hospital_id"],
+                    name=row["name"],
+                    lat=lat,
+                    lon=lon,
+                    node_id=node,
+                    snap_distance_m=haversine_meters(lat, lon, *graph.nodes[node]),
+                    emergency_department=ed,
+                    trauma_level=row.get("trauma_level") or None,
+                    beds=row.get("beds") or None,
+                )
+            )
+    return hospitals
+
+
+def load_population_csv(path: Path) -> list[Ward]:
+    with path.open(newline="", encoding="utf-8") as f:
+        return [
+            Ward(r["ward_id"], r["name"], r.get("zone") or "", float(r["lat"]), float(r["lon"]), int(float(r["population"])))
+            for r in csv.DictReader(f)
+        ]
+
+
+def build_quality_report(
+    graph: RoadGraph,
+    hospitals: list[Hospital],
+    wards: list[Ward],
+    node_pop: dict[int, float],
+    node_ward: dict[int, Ward],
+    max_hospital_snap_m: float,
+) -> dict[str, Any]:
+    represented = {node_ward[n].id for n, p in node_pop.items() if p > 0}
+    snaps = sorted(h.snap_distance_m for h in hospitals)
+    return {
+        "road_nodes": len(graph.nodes),
+        "road_edges": sum(len(e) for e in graph.adj.values()),
+        "hospitals": len(hospitals),
+        "hospital_snap_m_median": round(snaps[len(snaps) // 2], 1) if snaps else None,
+        "hospital_snap_m_max": round(snaps[-1], 1) if snaps else None,
+        "suspicious_hospital_snaps": [h.name for h in hospitals if h.snap_distance_m > max_hospital_snap_m],
+        "population_input": sum(w.population for w in wards),
+        "population_represented": round(sum(node_pop.values())),
+        "wards_input": len(wards),
+        "wards_represented": len(represented),
+        "wards_not_represented": [w.name for w in wards if w.id not in represented],
+    }
 
 
 def _extract_hospital_coords(row: Any) -> tuple[float, float] | None:
@@ -80,8 +151,8 @@ def _build_bengaluru_fallback_network() -> tuple[RoadGraph, list[Hospital]]:
         lat2, lon2 = graph.nodes[v]
         dist_m = haversine_meters(lat1, lon1, lat2, lon2)
         speed_mps = speed_kmh * 1000.0 / 3600.0
-        graph.add_edge(u, v, dist_m / speed_mps)
-        graph.add_edge(v, u, dist_m / speed_mps)
+        graph.add_edge(u, v, dist_m / speed_mps, dist_m)
+        graph.add_edge(v, u, dist_m / speed_mps, dist_m)
 
     for r in range(rows):
         for c in range(cols):
@@ -121,19 +192,32 @@ def _build_bengaluru_fallback_network() -> tuple[RoadGraph, list[Hospital]]:
     hospitals: list[Hospital] = []
     for idx, (name, lat, lon) in enumerate(real_hospitals, start=1):
         snapped = graph.nearest_node(lat, lon)
-        hospitals.append(Hospital(id=f"H{idx:03d}", name=name, lat=lat, lon=lon, node_id=snapped))
+        hospitals.append(
+            Hospital(
+                id=f"H{idx:03d}", name=name, lat=lat, lon=lon, node_id=snapped,
+                snap_distance_m=haversine_meters(lat, lon, *graph.nodes[snapped]),
+            )
+        )
 
     return graph, hospitals
 
 
-def load_bengaluru_dataset(
-    center: tuple[float, float] = DEFAULT_CENTER,
-    radius_m: int = DEFAULT_RADIUS_M,
-    force_refresh: bool = False,
-) -> CityDataset:
+def load_bengaluru_dataset(force_refresh: bool = False) -> CityDataset:
     """Load Bengaluru's road network, hospitals, and ward populations (cached after first fetch)."""
+    cfg = load_config()
+    city, roads = cfg["city"], cfg["roads"]
+    hosp_cfg, pop_cfg = cfg["hospitals"], cfg["population"]
+    center = (float(city["center"][0]), float(city["center"][1]))
+    radius_m = int(city["radius_m"])
+
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    cache_file = CACHE_DIR / f"bengaluru_{radius_m}m_v2.pkl"
+    # Cache key covers every setting (and input CSV) that changes the processed data.
+    inputs = [city, roads, hosp_cfg, pop_cfg]
+    for csv_path in (hosp_cfg["curated_csv"], pop_cfg["source_csv"]):
+        if csv_path:
+            inputs.append(_resolve(csv_path).read_text(encoding="utf-8"))
+    digest = hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()[:10]
+    cache_file = CACHE_DIR / f"{city['id']}_v3_{digest}.pkl"
 
     if cache_file.exists() and not force_refresh:
         with cache_file.open("rb") as f:
@@ -141,12 +225,18 @@ def load_bengaluru_dataset(
 
     # 1. Download drivable road network from OpenStreetMap
     ox.settings.overpass_rate_limit = False
-    ox.settings.requests_timeout = 20
+    ox.settings.requests_timeout = roads.get("overpass_timeout_s", 20)
     try:
-        ox_graph = ox.graph_from_point(center, dist=radius_m, network_type="drive", simplify=True)
+        ox_graph = ox.graph_from_point(center, dist=radius_m, network_type=roads["network_type"], simplify=True)
         # Keep only the largest strongly connected component so all nodes are mutually reachable
         ox_graph = ox.truncate.largest_component(ox_graph, strongly=True)
-        ox_graph = ox.add_edge_speeds(ox_graph)
+        explicit_speed = sum(1 for *_, d in ox_graph.edges(data=True) if d.get("maxspeed"))
+        explicit_pct = round(100.0 * explicit_speed / max(1, ox_graph.number_of_edges()), 1)
+        ox_graph = ox.add_edge_speeds(
+            ox_graph,
+            hwy_speeds=roads["fallback_speed_kph"],
+            fallback=roads["default_speed_kph"],
+        )
         ox_graph = ox.add_edge_travel_times(ox_graph)
 
         road_graph = RoadGraph()
@@ -155,10 +245,10 @@ def load_bengaluru_dataset(
 
         for u, v, data in ox_graph.edges(data=True):
             travel_time = float(data.get("travel_time", 0.0))
+            length_m = float(data.get("length", 50.0))
             if travel_time <= 0.0:
-                length_m = float(data.get("length", 50.0))
-                travel_time = length_m / 8.33  # fallback 30 km/h
-            road_graph.add_edge(int(u), int(v), travel_time)
+                travel_time = length_m / (roads["default_speed_kph"] / 3.6)
+            road_graph.add_edge(int(u), int(v), travel_time, length_m)
 
         road_graph.update_max_speed()
 
@@ -176,6 +266,9 @@ def load_bengaluru_dataset(
         for _, row in gdf_hospitals.iterrows():
             name = row.get("name")
             if not isinstance(name, str) or not name.strip():
+                continue
+            tag = row.get("emergency")
+            if tag == "no" or (hosp_cfg["osm_require_emergency_yes"] and tag != "yes"):
                 continue
             coords = _extract_hospital_coords(row)
             if coords is None:
@@ -195,6 +288,8 @@ def load_bengaluru_dataset(
                     lat=lat,
                     lon=lon,
                     node_id=snapped,
+                    snap_distance_m=haversine_meters(lat, lon, *road_graph.nodes[snapped]),
+                    emergency_department=row.get("emergency") if isinstance(row.get("emergency"), str) else None,
                 )
             )
         data_source = "osmnx"
@@ -202,22 +297,38 @@ def load_bengaluru_dataset(
         print(f"[city_loader] Overpass unavailable ({exc}); building realistic Bengaluru fallback network.")
         road_graph, hospitals = _build_bengaluru_fallback_network()
         data_source = "fallback"
+        explicit_pct = 0.0
+
+    if hosp_cfg["curated_csv"]:
+        hospitals = load_hospital_csv(_resolve(hosp_cfg["curated_csv"]), road_graph)
+    if not hospitals:
+        raise RuntimeError("No hospitals available; set hospitals.curated_csv in the config.")
 
     # 3. Assign ward populations to road nodes
-    node_pop, node_ward = assign_ward_populations_to_nodes(road_graph, BENGALURU_WARDS)
-    total_pop = sum(node_pop.values())
+    wards = load_population_csv(_resolve(pop_cfg["source_csv"])) if pop_cfg["source_csv"] else BENGALURU_WARDS
+    node_pop, node_ward = assign_ward_populations_to_nodes(
+        road_graph, wards, max_snap_distance_m=pop_cfg["max_snap_distance_m"]
+    )
+    quality = build_quality_report(
+        road_graph, hospitals, wards, node_pop, node_ward, hosp_cfg["max_snap_distance_m"]
+    )
+    quality["explicit_speed_edge_pct"] = explicit_pct
+    quality["road_source"] = data_source
+    quality["population_source"] = pop_cfg["source_csv"] or "built-in ward estimates (not census data)"
+    quality["built_at_utc"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
     dataset = CityDataset(
-        city_name="Bengaluru",
+        city_name=city["name"],
         center=center,
         radius_m=radius_m,
         graph=road_graph,
         hospitals=hospitals,
-        wards=BENGALURU_WARDS,
+        wards=wards,
         node_pop=node_pop,
         node_ward=node_ward,
-        total_population=total_pop,
+        total_population=sum(node_pop.values()),
         data_source=data_source,
+        quality=quality,
     )
 
     with cache_file.open("wb") as f:

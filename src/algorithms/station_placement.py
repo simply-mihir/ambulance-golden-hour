@@ -23,6 +23,7 @@ class PlacedStation:
     cumulative_newly_covered: float
     coverage_pct_after: float
     beneficiary_wards: list[str]
+    newly_covered_cells: int = 0
 
 
 @dataclass
@@ -57,7 +58,7 @@ def select_candidate_nodes(
         # Score each ~550m spatial cell by total uncovered population, pick representative node
         grid_deg = max(0.004, min_candidate_spacing_m / 111_000.0 * 0.65)
         cells: dict[tuple[int, int], tuple[float, int, float]] = {}
-        for nid in uncovered_nodes:
+        for nid in sorted(uncovered_nodes):
             lat, lon = graph.nodes[nid]
             cell = (int(math.floor(lat / grid_deg)), int(math.floor(lon / grid_deg)))
             pop = node_pop.get(nid, 0.0)
@@ -65,7 +66,7 @@ def select_candidate_nodes(
                 cells[cell] = (pop, nid, pop)
             else:
                 tot, best_nid, best_pop = cells[cell]
-                if pop > best_pop:
+                if (pop, -nid) > (best_pop, -best_nid):
                     cells[cell] = (tot + pop, nid, pop)
                 else:
                     cells[cell] = (tot + pop, best_nid, best_pop)
@@ -100,6 +101,7 @@ def greedy_max_coverage(
     reverse: bool = False,
     min_candidate_spacing_m: float = 1000.0,
     candidate_strategy: str = "underserved_population",
+    max_candidates: int = 250,
 ) -> PlacementPlan:
     """Greedily place up to max_k new ambulance stations to maximize newly covered population."""
     if baseline is None:
@@ -134,6 +136,7 @@ def greedy_max_coverage(
         uncovered_nodes=still_uncovered,
         node_pop=node_pop,
         min_candidate_spacing_m=min_candidate_spacing_m,
+        max_candidates=max_candidates,
         strategy=candidate_strategy,
     )
 
@@ -170,8 +173,10 @@ def greedy_max_coverage(
 
         used_candidates.add(best_cand)
         ward_gains: dict[str, float] = {}
+        new_cells = 0
         for u in reach_sets[best_cand]:
             if u in still_uncovered:
+                new_cells += node_pop.get(u, 0.0) > 0
                 wname = node_ward_name.get(u, "Unknown Ward")
                 ward_gains[wname] = ward_gains.get(wname, 0.0) + node_pop.get(u, 0.0)
                 still_uncovered.discard(u)
@@ -200,6 +205,7 @@ def greedy_max_coverage(
                 cumulative_newly_covered=cumulative_new,
                 coverage_pct_after=cov_pct,
                 beneficiary_wards=top_wards,
+                newly_covered_cells=new_cells,
             )
         )
 

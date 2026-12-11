@@ -204,6 +204,7 @@
       border: 1px solid var(--border);
       background: #090f1d;
     }
+    .dark-tiles { filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9); }
     .map-box-tall { min-height: 530px; }
     .map-legend-overlay {
       position: absolute;
@@ -413,10 +414,16 @@
       <div class="header-pills">
         <span class="pill" id="city-pill">Bengaluru</span>
         <select class="pill-select" id="threshold-select" title="Target travel-time threshold">
-          <option value="10">10 min target</option>
+          <option value="5">5 min target</option>
+            <option value="10" selected>10 min target</option>
           <option value="15">15 min target</option>
-          <option value="20" selected>20 min target</option>
+          <option value="20">20 min target</option>
           <option value="30">30 min target</option>
+        </select>
+        <select class="pill-select" id="scenario-select" title="Traffic scenario (assumed multiplier, not live traffic)">
+          <option value="free_flow">Free flow (assumed)</option>
+          <option value="normal" selected>Normal (assumed)</option>
+          <option value="peak">Peak (assumed)</option>
         </select>
         <span class="pill">k = <strong class="c-cyan" id="header-k">3</strong> stations</span>
       </div>
@@ -429,6 +436,9 @@
         <input type="range" id="global-k-slider" min="0" max="8" value="3" style="width:120px;" />
       </div>
     </div>
+
+    <div id="mode-note" class="card-sub"></div>
+    <div id="error-box" class="wow-banner hidden" role="alert" style="border-color:var(--red); background:rgba(239,68,68,0.12);"></div>
 
     <!-- PAGE 1: OVERVIEW -->
     <section id="page-overview" class="page-section">
@@ -448,7 +458,7 @@
           </div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">Median hospital travel time</div>
+          <div class="kpi-label">Median estimated road time</div>
           <div class="kpi-row">
             <span class="kpi-val" id="ov-median">—</span>
             <span class="kpi-sub c-yellow" id="ov-p90">p90 —</span>
@@ -510,9 +520,9 @@
             <div class="control-group">
               <div style="display:flex; justify-content:space-between; font-size:12.5px;">
                 <span style="color:var(--muted);">Target threshold</span>
-                <strong id="cov-thresh-lbl">20 minutes</strong>
+                <strong id="cov-thresh-lbl">10 minutes</strong>
               </div>
-              <input type="range" id="cov-thresh-slider" min="10" max="30" step="5" value="20" />
+              <input type="range" id="cov-thresh-slider" min="5" max="30" step="5" value="10" />
             </div>
 
             <div class="control-group">
@@ -535,6 +545,14 @@
               <label class="toggle-row">
                 <span>Proposed stations</span>
                 <input type="checkbox" id="tog-stations" checked />
+              </label>
+              <label class="toggle-row">
+                <span>Ward centroids (no boundary data)</span>
+                <input type="checkbox" id="tog-wards" />
+              </label>
+              <label class="toggle-row">
+                <span>Road speed (modelled)</span>
+                <input type="checkbox" id="tog-roads" />
               </label>
             </div>
           </div>
@@ -600,6 +618,14 @@
         </div>
       </div>
 
+      <div class="card" style="margin-bottom:16px;">
+        <div class="card-header">
+          <span>Cumulative population reached by travel time</span>
+          <span class="card-sub">% of represented population vs estimated minutes</span>
+        </div>
+        <svg id="pop-cdf" viewBox="0 0 640 180" style="width:100%; max-height:220px;"></svg>
+      </div>
+
       <div class="card">
         <div class="card-header">
           <span>Most underserved wards</span>
@@ -613,6 +639,7 @@
                 <th data-sort="total_population">Population</th>
                 <th data-sort="avg_response_min">Weighted Mean</th>
                 <th data-sort="p90_response_min">p90 Time</th>
+                <th data-sort="uncovered_population">People Beyond Target</th>
                 <th data-sort="pct_beyond_target">% Beyond Target</th>
               </tr>
             </thead>
@@ -695,6 +722,10 @@
           <div class="card-header">
             <span>Recommended station sites</span>
             <div style="display:flex; gap:10px; align-items:center;">
+              <select class="pill-select" id="opt-strategy" title="Candidate strategy" style="padding:4px 8px;">
+                <option value="underserved_population">Underserved clusters</option>
+                <option value="top_population_nodes">Top population nodes</option>
+              </select>
               <label style="font-size:12px; color:var(--muted);">Spacing:</label>
               <select class="pill-select" id="opt-spacing" style="padding:4px 8px;">
                 <option value="500">500 m</option>
@@ -757,7 +788,11 @@
         <div class="card">
           <div class="card-header">
             <span>Point-to-point query latency (ms)</span>
-            <button class="btn-secondary" id="btn-rerun-bench">Re-run Benchmark</button>
+            <span style="display:flex; gap:6px; align-items:center;">
+              <label class="card-sub">Queries <input id="bench-n" type="number" min="5" max="100" value="30" class="pill-select" style="width:64px;" /></label>
+              <label class="card-sub">Seed <input id="bench-seed" type="number" value="42" class="pill-select" style="width:64px;" /></label>
+              <button class="btn-secondary" id="btn-rerun-bench">Re-run Benchmark</button>
+            </span>
           </div>
           <div class="bar-chart" id="alg-latency-chart" style="height:175px;"></div>
         </div>
@@ -771,6 +806,7 @@
       <div class="card">
         <div class="card-header"><span>Required correctness &amp; benchmark suite</span></div>
         <div class="check-grid" id="alg-checks"></div>
+        <div class="card-sub" id="alg-meta"></div>
       </div>
     </section>
 
@@ -817,10 +853,12 @@
   <script>
     const state = {
       page: "overview",
-      threshold: 20,
+      threshold: 10,
       k: 3,
       algo: "astar",
       spacing: 1000,
+      strategy: "underserved_population",
+      scenario: "normal",
       sortKey: "uncovered_population",
       sortDesc: true,
       lastRouteCoord: null,
@@ -852,6 +890,24 @@
       return "#ef4444";
     }
 
+    // Hospital and ward names come from OSM or user CSVs, so escape them before using innerHTML.
+    function esc(v) {
+      return String(v ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+    }
+
+    function viewParams(k = state.k) {
+      return `threshold_min=${state.threshold}&k=${k}&scenario=${state.scenario}` +
+        `&candidate_strategy=${state.strategy}&min_candidate_spacing_m=${state.spacing}`;
+    }
+
+    function showError(message) {
+      const box = document.getElementById("error-box");
+      box.textContent = message || "";
+      box.classList.toggle("hidden", !message);
+    }
+
+    window.addEventListener("unhandledrejection", (e) => showError(e.reason?.message || "Request failed"));
+
     function fmtNum(n) {
       return Number(n).toLocaleString("en-IN");
     }
@@ -862,8 +918,9 @@
         return MAPS[id];
       }
       const m = L.map(id, { preferCanvas: true }).setView(center, zoom);
-      L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
-        attribution: "&copy; OpenStreetMap &copy; CARTO",
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: "&copy; OpenStreetMap contributors",
+        className: "dark-tiles",
         maxZoom: 19,
       }).addTo(m);
       RENDERERS[id] = L.canvas({ padding: 0.5 });
@@ -885,12 +942,22 @@
       layers.hospitals.clearLayers();
       layers.stations.clearLayers();
 
+      // Frame the whole modelled area once, so outer proposed stations are not off screen.
+      const map = MAPS[mapId];
+      if (!map._fitted && cellsData.cells.length) {
+        map._fitted = true;
+        map.invalidateSize();
+        map.fitBounds(cellsData.cells.map((c) => [c.lat, c.lon]), { padding: [8, 8] });
+      }
+
       const hospIndex = {};
       cellsData.hospitals.forEach((h, idx) => { hospIndex[h.id] = idx; });
 
       if (showCells) {
         for (const c of cellsData.cells) {
-          const color = colorByHospital
+          const color = !c.reachable
+            ? "#64748b"
+            : colorByHospital
             ? HOSPITAL_PALETTE[(hospIndex[c.nearest_hospital_id] || 0) % HOSPITAL_PALETTE.length]
             : bandColor(c.travel_time_min);
           L.circleMarker([c.lat, c.lon], {
@@ -914,7 +981,7 @@
             weight: 2.2,
             fillOpacity: 1,
           })
-            .bindTooltip(`<b>${h.name}</b>`)
+            .bindTooltip(`<b>${esc(h.name)}</b>`)
             .addTo(layers.hospitals);
         }
       }
@@ -928,7 +995,7 @@
             iconAnchor: [12, 12],
           });
           L.marker([s.lat, s.lon], { icon })
-            .bindTooltip(`<b>Site #${s.rank} (${s.ward})</b><br/>+${fmtNum(s.marginal_population_gain)} people`)
+            .bindTooltip(`<b>Site #${s.rank} (${esc(s.ward)})</b><br/>+${fmtNum(s.marginal_population_gain)} people`)
             .addTo(layers.stations);
         }
       }
@@ -936,7 +1003,9 @@
 
     async function fetchJson(url, options) {
       const res = await fetch(url, options);
-      return await res.json();
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error?.message || `Request failed (${res.status})`);
+      return body;
     }
 
     async function refreshAll() {
@@ -948,16 +1017,19 @@
       document.getElementById("cov-thresh-slider").value = t;
       document.getElementById("cov-thresh-lbl").textContent = `${t} minutes`;
 
+      showError("");
+      document.getElementById("wow-text").textContent = "Computing coverage…";
       const [overview, cells, opt] = await Promise.all([
-        fetchJson(`/api/v1/overview?threshold_min=${t}&k=${k}`),
-        fetchJson(`/api/v1/coverage/cells?threshold_min=${t}&k=${k}`),
+        fetchJson(`/api/v1/overview?${viewParams()}`),
+        fetchJson(`/api/v1/coverage/cells?${viewParams()}`),
         fetchJson("/api/v1/optimize", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             threshold_min: t,
             k,
-            candidate_strategy: "underserved_population",
+            candidate_strategy: state.strategy,
+            scenario: state.scenario,
             min_candidate_spacing_m: state.spacing,
           }),
         }),
@@ -967,6 +1039,8 @@
       const srcTag = overview.data_source === "fallback" ? "Fallback Mesh" : "Live OSM";
       document.getElementById("city-pill").textContent = `${overview.city} · ${srcTag}`;
       document.getElementById("wow-text").textContent = overview.wow_headline;
+      document.getElementById("mode-note").textContent =
+        `${overview.mode_note} Percentages are of ${fmtNum(overview.population_total)} represented people.`;
 
       renderCurrentPage();
     }
@@ -1038,6 +1112,7 @@
         showCells: document.getElementById("tog-grid").checked,
         showStations: document.getElementById("tog-stations").checked,
       });
+      renderExtraLayers(m);
       if (!m._clickWired) {
         m._clickWired = true;
         m.on("click", async (e) => {
@@ -1050,8 +1125,32 @@
       }
     }
 
+    async function renderExtraLayers(m) {
+      LAYERS.extra ||= { wards: L.layerGroup().addTo(m), roads: L.layerGroup().addTo(m) };
+      const { wards, roads } = LAYERS.extra;
+      wards.clearLayers();
+      roads.clearLayers();
+      if (document.getElementById("tog-roads").checked) {
+        state.roads ||= (await fetchJson("/api/v1/roads")).segments;
+        for (const s of state.roads) {
+          const color = s.speed_kph >= 45 ? "#22d3ee" : s.speed_kph >= 28 ? "#a78bfa" : "#64748b";
+          L.polyline([s.from, s.to], { renderer: RENDERERS["map-coverage"], color, weight: 1.4, interactive: false }).addTo(roads);
+        }
+      }
+      if (document.getElementById("tog-wards").checked) {
+        const data = await fetchJson(`/api/v1/wards?${viewParams()}`);
+        for (const w of data.wards) {
+          L.circleMarker([w.lat, w.lon], { radius: 4, color: "#f8fafc", weight: 1.5, fillOpacity: 0 })
+            .bindTooltip(`<b>${esc(w.ward)}</b><br/>${w.coverage_pct}% of ward within target`)
+            .addTo(wards);
+        }
+      }
+    }
+
     async function queryAndDrawRoute(lat, lon) {
-      const r = await fetchJson("/api/v1/route", {
+      showError("");
+      const url = `/api/v1/route?candidate_strategy=${state.strategy}&min_candidate_spacing_m=${state.spacing}`;
+      const r = await fetchJson(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1060,6 +1159,7 @@
           algorithm: state.algo,
           k: state.k,
           threshold_min: state.threshold,
+          scenario: state.scenario,
         }),
       });
       const layer = LAYERS["map-coverage"].route;
@@ -1074,13 +1174,15 @@
       }).addTo(layer);
 
       document.getElementById("selected-point-box").innerHTML = `
-        <div style="font-weight:700; margin-bottom:6px;">${r.ward} &bull; Node ${r.snapped_node}</div>
-        <div style="display:flex; justify-content:space-between;"><span>Nearest dispatch</span><strong>${r.nearest_hospital_name}</strong></div>
+        <div style="font-weight:700; margin-bottom:6px;">${esc(r.ward)} &bull; Node ${r.snapped_node}</div>
+        <div style="display:flex; justify-content:space-between;"><span>${r.mode === "hospital_access" ? "Nearest hospital" : "Nearest start point"}</span><strong>${esc(r.nearest_hospital_name)}</strong></div>
         <div style="display:flex; justify-content:space-between;"><span>Network distance</span><strong>${(r.distance_m / 1000).toFixed(2)} km</strong></div>
-        <div style="display:flex; justify-content:space-between;"><span>Travel time</span><strong class="c-cyan">${r.travel_time_min} min</strong></div>
+        <div style="display:flex; justify-content:space-between;"><span>Estimated road time</span><strong class="c-cyan">${r.travel_time_min} min</strong></div>
         <div style="display:flex; justify-content:space-between;"><span>Time saved vs baseline</span><strong class="c-green">${r.time_saved_min} min</strong></div>
         <div style="display:flex; justify-content:space-between;"><span>Cell population</span><strong>${fmtNum(r.cell_population)}</strong></div>
         <div style="display:flex; justify-content:space-between; margin-top:4px; font-size:11.5px; color:var(--muted);">
+          <span>${lat.toFixed(5)}, ${lon.toFixed(5)}</span></div>
+        <div style="display:flex; justify-content:space-between; font-size:11.5px; color:var(--muted);">
           <span>A* vs Dijkstra nodes</span>
           <span>${r.comparison.astar_nodes} vs ${r.comparison.dijkstra_nodes} (${r.runtime_ms} ms)</span>
         </div>
@@ -1159,9 +1261,23 @@
         )
         .join("");
 
-      const wardsData = await fetchJson(`/api/v1/wards?threshold_min=${state.threshold}&k=${state.k}`);
+      renderCdf(ov.cdf);
+
+      const wardsData = await fetchJson(`/api/v1/wards?${viewParams()}`);
       state.wardsRows = wardsData.wards;
       renderWardsTable();
+    }
+
+    function renderCdf(cdf) {
+      const x = (m) => 40 + (m / 60) * 585;
+      const y = (p) => 150 - (p / 100) * 135;
+      const grid = [0, 25, 50, 75, 100].map((p) =>
+        `<line x1="40" x2="625" y1="${y(p)}" y2="${y(p)}" stroke="#1e293b"/><text x="34" y="${y(p) + 4}" text-anchor="end" fill="#94a3b8" font-size="10">${p}%</text>`).join("");
+      const ticks = [0, 10, 20, 30, 40, 50, 60].map((m) =>
+        `<text x="${x(m)}" y="167" text-anchor="middle" fill="#94a3b8" font-size="10">${m} min</text>`).join("");
+      document.getElementById("pop-cdf").innerHTML = `${grid}${ticks}
+        <line x1="${x(state.threshold)}" x2="${x(state.threshold)}" y1="15" y2="150" stroke="#facc15" stroke-dasharray="4 4"/>
+        <polyline fill="none" stroke="#22d3ee" stroke-width="2.5" points="${cdf.map((d) => `${x(d.minutes)},${y(d.pct)}`).join(" ")}"/>`;
     }
 
     function renderWardsTable() {
@@ -1176,10 +1292,11 @@
         .map(
           (w) => `
           <tr>
-            <td><strong>${w.ward}</strong> <span style="color:var(--muted); font-size:11px;">(${w.zone})</span></td>
+            <td><strong>${esc(w.ward)}</strong> <span style="color:var(--muted); font-size:11px;">(${esc(w.zone)})</span></td>
             <td>${fmtNum(w.total_population)}</td>
             <td>${w.avg_response_min} min</td>
             <td>${w.p90_response_min} min</td>
+            <td>${fmtNum(w.uncovered_population)}</td>
             <td class="${w.pct_beyond_target > 40 ? "c-red" : "c-yellow"}" style="font-weight:700;">${w.pct_beyond_target}% &gt; target</td>
           </tr>`
         )
@@ -1189,7 +1306,7 @@
     async function renderHospitalsPage(cells) {
       ensureMap("map-hospitals");
       // Always show baseline hospital catchments
-      const baseCells = await fetchJson(`/api/v1/coverage/cells?threshold_min=${state.threshold}&k=0`);
+      const baseCells = await fetchJson(`/api/v1/coverage/cells?${viewParams(0)}&mode=hospital_access`);
       renderCellsAndMarkers("map-hospitals", baseCells, {
         showCells: true,
         showHospitals: true,
@@ -1197,14 +1314,15 @@
         colorByHospital: true,
       });
 
-      const hData = await fetchJson(`/api/v1/hospitals?threshold_min=${state.threshold}`);
+      const hData = await fetchJson(`/api/v1/hospitals?threshold_min=${state.threshold}&scenario=${state.scenario}`);
       document.getElementById("hospitals-table-body").innerHTML = hData.hospitals
         .map(
-          (h, idx) => `
+          (h) => `
           <tr>
             <td>
-              <span class="dot" style="background:${HOSPITAL_PALETTE[idx % HOSPITAL_PALETTE.length]}; margin-right:6px;"></span>
-              <strong>${h.name}</strong>
+              <span class="dot" style="background:${HOSPITAL_PALETTE[Math.max(0, baseCells.hospitals.findIndex((b) => b.id === h.id)) % HOSPITAL_PALETTE.length]}; margin-right:6px;"></span>
+              <strong>${esc(h.name)}</strong>
+              <div class="card-sub">${[h.beds && `${esc(h.beds)} beds`, h.trauma_level && `trauma ${esc(h.trauma_level)}`, h.emergency_department && `ED: ${esc(h.emergency_department)}`].filter(Boolean).join(" · ")}</div>
             </td>
             <td>${fmtNum(h.catchment_population)}</td>
             <td>${fmtNum(h.within_target_population)}</td>
@@ -1231,6 +1349,7 @@
       const maxGain = Math.max(...opt.sites.map((s) => s.marginal_population_gain), 1);
       const barsEl = document.getElementById("opt-marginal-bars");
       if (opt.sites.length === 0) {
+        document.getElementById("opt-explain").textContent = "No proposed site selected.";
         barsEl.innerHTML = '<div style="color:var(--muted); font-size:13px;">Slide k &gt; 0 to place new ambulance stations.</div>';
       } else {
         barsEl.innerHTML = opt.sites
@@ -1238,7 +1357,7 @@
             const pct = Math.max(8, Math.round((s.marginal_population_gain / maxGain) * 100));
             return `
               <div class="h-bar-row" style="cursor:pointer;" onclick="explainSite(${idx})">
-                <span>Site ${s.rank} (${s.ward})</span>
+                <span>Site ${s.rank} (${esc(s.ward)})</span>
                 <div class="h-track"><div class="h-fill" style="width:${pct}%; background:var(--purple);"></div></div>
                 <strong style="text-align:right;">+${s.marginal_formatted}</strong>
               </div>`;
@@ -1253,18 +1372,28 @@
       if (!opt || !opt.sites[idx]) return;
       const s = opt.sites[idx];
       document.getElementById("opt-explain").innerHTML = `
-        <div><strong>${s.candidate_id} &bull; Site #${s.rank} (${s.ward})</strong></div>
+        <div><strong>${s.candidate_id} &bull; Site #${s.rank} (${esc(s.ward)})</strong></div>
         <div>Coordinates: <code>${s.lat}, ${s.lon}</code></div>
         <div>Marginal gain: <strong class="c-purple">+${fmtNum(s.marginal_population_gain)} people</strong></div>
         <div>Cumulative coverage: <strong>${s.coverage_pct_after}%</strong></div>
-        <div>Top beneficiary wards: <strong>${s.beneficiary_wards.join(", ")}</strong></div>
+        <div>Top beneficiary wards: <strong>${esc(s.beneficiary_wards.join(", "))}</strong></div>
+        <div>Population cells newly covered: <strong>${fmtNum(s.newly_covered_cells)}</strong></div>
+        <div>Candidate source: <strong>${esc(s.candidate_source)}</strong></div>
       `;
     };
 
     async function renderAlgorithmsPage(forceRun = false) {
-      const b = await fetchJson(forceRun ? "/api/v1/benchmarks/run" : "/api/v1/benchmarks/latest", {
-        method: forceRun ? "POST" : "GET",
-      });
+      const n = Number(document.getElementById("bench-n").value) || 30;
+      const seed = Number(document.getElementById("bench-seed").value) || 0;
+      const b = await fetchJson(
+        forceRun ? `/api/v1/benchmarks/run?num_queries=${n}&seed=${seed}` : "/api/v1/benchmarks/latest",
+        { method: forceRun ? "POST" : "GET" }
+      );
+      showError(b.stale ? "Stored benchmark was run on a different graph. Re-run it." : "");
+      const dist = b.speedup_distribution || {};
+      document.getElementById("alg-meta").textContent =
+        `Run ${b.timestamp} · ${b.num_queries} queries · seed ${b.seed} · speedup ` +
+        Object.entries(dist).map(([q, v]) => `${q} ${v}x`).join(", ");
       document.getElementById("alg-nodes").textContent = fmtNum(b.graph_nodes);
       document.getElementById("alg-edges").textContent = fmtNum(b.graph_edges);
       document.getElementById("alg-speedup").textContent = `${b.astar_median_speedup}x`;
@@ -1327,8 +1456,8 @@
       document.getElementById("ba-p90").textContent = `${opt.p90_time_before_min} -> ${opt.p90_time_after_min} min`;
 
       const [beforeCells, afterCells] = await Promise.all([
-        fetchJson(`/api/v1/coverage/cells?threshold_min=${state.threshold}&k=0`),
-        fetchJson(`/api/v1/coverage/cells?threshold_min=${state.threshold}&k=${state.k}`),
+        fetchJson(`/api/v1/coverage/cells?${viewParams(0)}&mode=ambulance_reach`),
+        fetchJson(`/api/v1/coverage/cells?${viewParams()}&mode=ambulance_reach`),
       ]);
 
       const mb = ensureMap("map-before");
@@ -1357,7 +1486,7 @@
         .map(
           (w) => `
           <tr>
-            <td><strong>${w.ward}</strong></td>
+            <td><strong>${esc(w.ward)}</strong></td>
             <td>${w.coverage_before_pct}% &rarr; <strong>${w.coverage_after_pct}%</strong></td>
             <td class="c-green" style="font-weight:700;">+${w.gain_pp} pp</td>
             <td>${w.mean_before_min} &rarr; ${w.mean_after_min} min (-${w.time_saved_min}m)</td>
@@ -1401,6 +1530,14 @@
       state.k = Number(e.target.value);
       refreshAll();
     });
+    document.getElementById("scenario-select").addEventListener("change", (e) => {
+      state.scenario = e.target.value;
+      refreshAll();
+    });
+    document.getElementById("opt-strategy").addEventListener("change", (e) => {
+      state.strategy = e.target.value;
+      refreshAll();
+    });
     document.getElementById("opt-spacing").addEventListener("change", (e) => {
       state.spacing = Number(e.target.value);
       refreshAll();
@@ -1415,7 +1552,7 @@
       });
     });
 
-    ["tog-hospitals", "tog-grid", "tog-stations"].forEach((id) => {
+    ["tog-hospitals", "tog-grid", "tog-stations", "tog-wards", "tog-roads"].forEach((id) => {
       document.getElementById(id).addEventListener("change", () => {
         if (state.cache.cells) renderCoveragePage(state.cache.cells);
       });

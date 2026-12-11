@@ -1,0 +1,113 @@
+"""Acceptance checks from the handoff spec: direction, modes, reconciliation, error contract."""
+
+from __future__ import annotations
+
+import pytest
+from fastapi.testclient import TestClient
+
+import src.api.app as app_module
+from src.algorithms.graph import RoadGraph
+from src.api.app import CityService, app
+from src.data.city_loader import CityDataset, Hospital, load_hospital_csv
+from src.data.wards import Ward, assign_ward_populations_to_nodes
+from scripts.precompute import precompute
+
+
+def _one_way_city() -> CityDataset:
+    """Hospital at node 1. Patient->hospital is slow (1500s); hospital->patient is fast (300s)."""
+    g = RoadGraph()
+    g.add_node(1, 12.970, 77.590)
+    g.add_node(2, 12.975, 77.595)
+    g.add_node(3, 12.980, 77.600)  # no roads at all
+    g.add_edge(1, 2, 300.0, 900.0)
+    g.add_edge(2, 1, 1500.0, 4000.0)
+    g.update_max_speed()
+    ward = Ward("W1", "Ward One", "Z", 12.975, 77.595, 300)
+    return CityDataset(
+        city_name="T", center=(12.97, 77.59), radius_m=1000, graph=g,
+        hospitals=[Hospital("H1", "H", 12.970, 77.590, 1)], wards=[ward],
+        node_pop={1: 100.0, 2: 100.0, 3: 100.0},
+        node_ward={1: ward, 2: ward, 3: ward}, total_population=300.0,
+    )
+
+
+@pytest.fixture
+def client(monkeypatch):
+    monkeypatch.setattr(app_module, "_service", CityService(dataset=_one_way_city()))
+    return TestClient(app)
+
+
+def _route(client, mode, **extra):
+    return client.post(
+        "/api/v1/route", json={"lat": 12.975, "lon": 77.595, "mode": mode, **extra}
+    ).json()
+
+
+def test_hospital_access_and_ambulance_reach_use_opposite_directions(client) -> None:
+    access = _route(client, "hospital_access")
+    reach = _route(client, "ambulance_reach")
+    assert (access["travel_time_s"], access["path_node_ids"], access["distance_m"]) == (1500, [2, 1], 4000)
+    assert (reach["travel_time_s"], reach["path_node_ids"], reach["distance_m"]) == (300, [1, 2], 900)
+    assert _route(client, "hospital_access", scenario="peak")["travel_time_s"] == pytest.approx(2025)
+
+    assert client.get("/api/v1/overview?threshold_min=20").json()["population_covered"] == 100
+    reach_ov = client.get("/api/v1/overview?threshold_min=20&mode=ambulance_reach").json()
+    assert reach_ov["population_covered"] == 200
+
+
+def test_totals_reconcile_and_unreachable_is_explicit(client) -> None:
+    ov = client.get("/api/v1/overview?threshold_min=30").json()
+    wards = client.get("/api/v1/wards?threshold_min=30").json()["wards"]
+    assert ov["population_total"] == 300 == sum(b["population"] for b in ov["bands"])
+    assert ov["population_total"] == sum(w["total_population"] for w in wards)
+    assert ov["population_unreachable"] == 100
+    assert ov["weighted_p90_time_min"] == 25.0  # unreachable people do not become a fake time
+    cells = client.get("/api/v1/coverage/cells").json()["cells"]
+    assert [c["reachable"] for c in cells] == [True, True, False]
+
+
+def test_error_contract_and_health(client) -> None:
+    assert client.get("/health").json() == {"status": "ok"}
+    for response, status, code in (
+        (client.get("/api/v1/meta?city=atlantis"), 404, "CITY_NOT_FOUND"),
+        (client.get("/api/v1/overview?k=99"), 422, "INVALID_REQUEST"),
+        (client.post("/api/v1/optimize", json={"candidate_strategy": "nope"}), 422, "INVALID_REQUEST"),
+        (client.post("/api/v1/route", json={"lat": 0, "lon": 0}), 404, "OUTSIDE_NETWORK"),
+        (client.get("/api/v1/overview?threshold_min=0"), 400, "INVALID_THRESHOLD"),
+    ):
+        assert response.status_code == status
+        assert response.json()["error"]["code"] == code
+
+
+def test_optimize_k0_and_max_k(client) -> None:
+    zero = client.post("/api/v1/optimize", json={"k": 0}).json()
+    assert zero["sites"] == [] and zero["newly_covered_population"] == 0
+    most = client.post("/api/v1/optimize", json={"k": 10}).json()
+    assert most["final_covered_population"] >= zero["final_covered_population"]
+    assert sum(s["marginal_population_gain"] for s in most["sites"]) == most["newly_covered_population"]
+    assert len({(s["lat"], s["lon"]) for s in most["sites"]}) == len(most["sites"])
+
+
+def test_far_ward_population_is_not_piled_onto_network_edge() -> None:
+    g = _one_way_city().graph
+    near = Ward("A", "Near", "Z", 12.975, 77.595, 500)
+    far = Ward("B", "Far", "Z", 13.500, 78.000, 900)
+    node_pop, _ = assign_ward_populations_to_nodes(g, [near, far], max_snap_distance_m=2000)
+    assert sum(node_pop.values()) == pytest.approx(500)
+
+
+def test_curated_hospital_csv_skips_non_emergency(tmp_path) -> None:
+    path = tmp_path / "h.csv"
+    path.write_text(
+        "hospital_id,name,lat,lon,emergency_department,beds\n"
+        "A,General,12.97,77.59,yes,50\nB,Clinic,12.975,77.595,no,2\n"
+    )
+    loaded = load_hospital_csv(path, _one_way_city().graph)
+    assert [(h.id, h.node_id, h.beds) for h in loaded] == [("A", 1, "50")]
+
+
+def test_precompute_artifacts_reconcile(tmp_path) -> None:
+    summary = precompute(CityService(dataset=_one_way_city()), tmp_path)
+    assert (tmp_path / "ward_stats.csv").exists()
+    assert (tmp_path / "coverage_cells.geojson").exists()
+    assert summary["overview"]["population_total"] == 300

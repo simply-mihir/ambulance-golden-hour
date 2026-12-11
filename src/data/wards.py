@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-from src.algorithms.graph import RoadGraph
+from src.algorithms.graph import RoadGraph, haversine_meters
 
 
 @dataclass(frozen=True)
@@ -78,6 +78,7 @@ BENGALURU_WARDS: list[Ward] = [
 def assign_ward_populations_to_nodes(
     graph: RoadGraph,
     wards: list[Ward] = BENGALURU_WARDS,
+    max_snap_distance_m: float = 2000.0,
 ) -> tuple[dict[int, float], dict[int, Ward]]:
     """Assign each road node to its nearest ward (Voronoi partition) and distribute ward population.
 
@@ -109,6 +110,10 @@ def assign_ward_populations_to_nodes(
     for w in wards:
         nids = ward_nodes[w.id]
         if not nids:
+            continue
+        # A ward whose centroid is far from every road node lies outside the modelled area.
+        # Its population is left out instead of being piled onto the network edge.
+        if min(haversine_meters(w.lat, w.lon, *graph.nodes[n]) for n in nids) > max_snap_distance_m:
             continue
         per_node = w.population / len(nids)
         for nid in nids:

@@ -9,6 +9,8 @@ from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import FastAPI, Query, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 
@@ -19,12 +21,34 @@ from src.algorithms.analytics import (
     compute_ward_metrics,
     travel_time_band,
 )
+from src.algorithms.graph import haversine_meters
 from src.algorithms.multi_source import MultiSourceResult, multi_source_dijkstra
 from src.algorithms.shortest_path import astar, dijkstra
 from src.algorithms.station_placement import PlacementPlan, greedy_max_coverage
+from src.config import load_config
 from src.data.city_loader import CACHE_DIR, CityDataset, load_bengaluru_dataset
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
+
+Mode = Literal["hospital_access", "ambulance_reach"]
+Scenario = Literal["free_flow", "normal", "peak"]
+Strategy = Literal["underserved_population", "top_population_nodes"]
+MODE_NOTES = {
+    "hospital_access": "Estimated road time from each location to its nearest hospital.",
+    "ambulance_reach": (
+        "Estimated road time from the nearest ambulance start point (hospitals assumed as "
+        "existing bases, plus proposed stations) to each location. Not a measured response time."
+    ),
+}
+
+
+def _resolve_mode(mode: Mode | None, k: int) -> Mode:
+    """Proposed stations are not hospitals, so any k > 0 view defaults to ambulance reach."""
+    return mode or ("ambulance_reach" if k > 0 else "hospital_access")
+
+
+def _time_scale(scenario: str) -> float:
+    return float(load_config()["traffic_scenarios"][scenario])
 
 
 class APIError(Exception):
@@ -49,12 +73,15 @@ class RouteRequest(BaseModel):
     algorithm: Literal["astar", "dijkstra"] = "astar"
     k: int = Field(0, ge=0, le=10)
     threshold_min: int = 20
+    mode: Mode | None = None
+    scenario: Scenario = "normal"
 
 
 class OptimizeRequest(BaseModel):
     threshold_min: int = 20
     k: int = Field(3, ge=0, le=10)
-    candidate_strategy: str = "underserved_population"
+    candidate_strategy: Strategy = "underserved_population"
+    scenario: Scenario = "normal"
     min_candidate_spacing_m: float = Field(1000.0, ge=0.0, le=10000.0)
 
 
@@ -87,75 +114,92 @@ class CityService:
         self.hospital_by_node = {h.node_id: h for h in self.dataset.hospitals}
         self.node_ward_name = {nid: w.name for nid, w in self.dataset.node_ward.items()}
 
-        # Baseline multi-source Dijkstra from all existing hospitals
-        self.baseline_coverage = multi_source_dijkstra(self.dataset.graph, self.hospital_nodes)
+        # location -> hospital runs on the reversed graph; base -> location runs forward.
+        self.access_coverage = multi_source_dijkstra(
+            self.dataset.graph, self.hospital_nodes, reverse=True
+        )
+        self.reach_coverage = multi_source_dijkstra(self.dataset.graph, self.hospital_nodes)
         self.heatmap_nodes = self._sample_heatmap_nodes(max_points=2600)
 
-        self._plans: dict[tuple[int, str, float], PlacementPlan] = {}
-        self._coverage_cache: dict[tuple[int, int, str, float], MultiSourceResult] = {}
+        self._plans: dict[tuple[int, str, float, str], PlacementPlan] = {}
+        self._coverage_cache: dict[tuple[int, ...], MultiSourceResult] = {}
 
     def _sample_heatmap_nodes(self, max_points: int = 2600) -> list[int]:
-        nids = list(self.dataset.graph.nodes.keys())
+        nids = [n for n in self.dataset.graph.nodes if self.dataset.node_pop.get(n, 0.0) > 0]
         if len(nids) <= max_points:
             return nids
-        step = max(1, len(nids) // max_points)
-        return nids[::step][:max_points]
+        return nids[:: math.ceil(len(nids) / max_points)]
 
     def get_plan(
         self,
         threshold_min: int,
-        max_k: int = 10,
         candidate_strategy: str = "underserved_population",
         min_candidate_spacing_m: float = 1000.0,
+        scenario: str = "normal",
     ) -> PlacementPlan:
-        key = (threshold_min, candidate_strategy, min_candidate_spacing_m)
-        cached = self._plans.get(key)
-        if cached is None or len(cached.stations) < max_k:
+        key = (threshold_min, candidate_strategy, min_candidate_spacing_m, scenario)
+        if key not in self._plans:
+            if len(self._plans) >= 64:
+                self._plans.pop(next(iter(self._plans)))
             self._plans[key] = greedy_max_coverage(
                 graph=self.dataset.graph,
                 existing_sources=self.hospital_nodes,
                 node_pop=self.dataset.node_pop,
                 node_ward_name=self.node_ward_name,
-                threshold_seconds=float(threshold_min * 60),
-                max_k=max(max_k, 10),
-                baseline=self.baseline_coverage,
+                # A slower scenario is equivalent to a proportionally shorter free-flow budget.
+                threshold_seconds=threshold_min * 60.0 / _time_scale(scenario),
+                max_k=10,
+                baseline=self.reach_coverage,
                 min_candidate_spacing_m=min_candidate_spacing_m,
                 candidate_strategy=candidate_strategy,
+                max_candidates=load_config()["optimization"]["max_candidates"],
             )
         return self._plans[key]
 
-    def get_coverage(
+    def get_coverage(self, stations: list[Any], mode: Mode) -> MultiSourceResult:
+        if mode == "hospital_access":
+            return self.access_coverage
+        if not stations:
+            return self.reach_coverage
+        extra = tuple(s.node_id for s in stations)
+        if extra not in self._coverage_cache:
+            if len(self._coverage_cache) >= 64:
+                self._coverage_cache.pop(next(iter(self._coverage_cache)))
+            self._coverage_cache[extra] = multi_source_dijkstra(
+                self.dataset.graph, self.hospital_nodes + list(extra)
+            )
+        return self._coverage_cache[extra]
+
+    def _select(
         self,
         threshold_min: int,
         k: int,
-        candidate_strategy: str = "underserved_population",
-        min_candidate_spacing_m: float = 1000.0,
-    ) -> MultiSourceResult:
-        if k <= 0:
-            return self.baseline_coverage
-        key = (threshold_min, k, candidate_strategy, min_candidate_spacing_m)
-        if key not in self._coverage_cache:
-            plan = self.get_plan(
-                threshold_min=threshold_min,
-                max_k=max(k, 10),
-                candidate_strategy=candidate_strategy,
-                min_candidate_spacing_m=min_candidate_spacing_m,
-            )
-            extra_nodes = [s.node_id for s in plan.stations[:k]]
-            self._coverage_cache[key] = multi_source_dijkstra(
-                self.dataset.graph,
-                self.hospital_nodes + extra_nodes,
-            )
-        return self._coverage_cache[key]
+        mode: Mode | None,
+        scenario: str,
+        candidate_strategy: str,
+        spacing: float,
+    ) -> tuple[PlacementPlan, int, Mode, MultiSourceResult]:
+        """Resolve one consistent (plan, k, mode, coverage) view for a request."""
+        _validate_threshold(threshold_min)
+        plan = self.get_plan(threshold_min, candidate_strategy, spacing, scenario)
+        k = max(0, min(k, len(plan.stations)))
+        mode = _resolve_mode(mode, k)
+        if mode == "hospital_access":
+            k = 0  # proposed ambulance stations never count as hospitals
+        return plan, k, mode, self.get_coverage(plan.stations[:k], mode)
 
     def meta(self) -> dict[str, Any]:
         return {
             "city": self.dataset.city_name,
             "data_source": getattr(self.dataset, "data_source", "osmnx"),
             "center": list(self.dataset.center),
-            "thresholds_min": [10, 15, 20, 30],
-            "default_threshold_min": 20,
-            "max_k": 8,
+            "city_id": load_config()["city"]["id"],
+            "thresholds_min": load_config()["coverage"]["thresholds_min"],
+            "default_threshold_min": load_config()["coverage"]["default_threshold_min"],
+            "max_k": load_config()["optimization"]["max_k"],
+            "traffic_scenarios": load_config()["traffic_scenarios"],
+            "modes": MODE_NOTES,
+            "data_quality": self.dataset.quality,
             "graph_stats": {
                 "nodes": len(self.dataset.graph.nodes),
                 "edges": sum(len(e) for e in self.dataset.graph.adj.values()),
@@ -164,16 +208,26 @@ class CityService:
             },
         }
 
-    def overview_v1(self, threshold_min: int = 20, k: int = 0) -> dict[str, Any]:
-        _validate_threshold(threshold_min)
-        plan = self.get_plan(threshold_min)
-        k_clamped = max(0, min(k, len(plan.stations)))
-        cov = self.get_coverage(threshold_min, k_clamped)
-        stats = compute_population_stats(self.dataset.node_pop, cov, float(threshold_min))
-        base_stats = compute_population_stats(
-            self.dataset.node_pop, self.baseline_coverage, float(threshold_min)
+    def overview_v1(
+        self,
+        threshold_min: int = 20,
+        k: int = 0,
+        mode: Mode | None = None,
+        scenario: str = "normal",
+        candidate_strategy: str = "underserved_population",
+        min_candidate_spacing_m: float = 1000.0,
+    ) -> dict[str, Any]:
+        plan, k_clamped, mode, cov = self._select(
+            threshold_min, k, mode, scenario, candidate_strategy, min_candidate_spacing_m
         )
-        curve = self.optimization_curve(threshold_min=threshold_min, max_k=8)
+        scale = _time_scale(scenario)
+        stats = compute_population_stats(self.dataset.node_pop, cov, float(threshold_min), scale)
+        base_stats = compute_population_stats(
+            self.dataset.node_pop, self.get_coverage([], mode), float(threshold_min), scale
+        )
+        curve = self.optimization_curve(
+            threshold_min, 8, scenario, candidate_strategy, min_candidate_spacing_m
+        )
 
         active = plan.stations[:k_clamped]
         newly_covered = active[-1].cumulative_newly_covered if active else 0.0
@@ -183,6 +237,8 @@ class CityService:
                 f"{_format_indian_population(newly_covered)} people inside the "
                 f"{threshold_min}-minute golden window"
             )
+        elif base_stats["population_uncovered"] == 0:
+            wow_headline = f"All represented people are within {threshold_min} minutes in this model"
         else:
             wow_headline = (
                 f"{_format_indian_population(base_stats['population_uncovered'])} people are currently "
@@ -194,6 +250,11 @@ class CityService:
             "data_source": getattr(self.dataset, "data_source", "osmnx"),
             "threshold_min": threshold_min,
             "k": k_clamped,
+            "mode": mode,
+            "mode_note": MODE_NOTES[mode],
+            "scenario": scenario,
+            "population_unreachable": stats["population_unreachable"],
+            "cdf": stats["cdf"],
             "max_k": min(8, len(plan.stations)),
             "population_total": stats["population_total"],
             "population_covered": stats["population_covered"],
@@ -211,17 +272,25 @@ class CityService:
             "optimization_curve": curve["points"],
         }
 
-    def coverage_cells(self, threshold_min: int = 20, k: int = 0) -> dict[str, Any]:
-        _validate_threshold(threshold_min)
-        plan = self.get_plan(threshold_min)
-        k_clamped = max(0, min(k, len(plan.stations)))
-        cov = self.get_coverage(threshold_min, k_clamped)
+    def coverage_cells(
+        self,
+        threshold_min: int = 20,
+        k: int = 0,
+        mode: Mode | None = None,
+        scenario: str = "normal",
+        candidate_strategy: str = "underserved_population",
+        min_candidate_spacing_m: float = 1000.0,
+    ) -> dict[str, Any]:
+        plan, k_clamped, mode, cov = self._select(
+            threshold_min, k, mode, scenario, candidate_strategy, min_candidate_spacing_m
+        )
+        scale = _time_scale(scenario)
 
         cells: list[dict[str, Any]] = []
         for nid in self.heatmap_nodes:
             lat, lon = self.dataset.graph.nodes[nid]
-            t_sec = cov.dist.get(nid, 3600.0)
-            t_min = round(min(45.0, t_sec / 60.0), 2)
+            reachable = nid in cov.dist
+            t_min = round(cov.dist[nid] * scale / 60.0, 2) if reachable else None
             src_node = cov.nearest_source.get(nid)
             hosp = self.hospital_by_node.get(src_node) if src_node is not None else None
             cells.append(
@@ -230,16 +299,18 @@ class CityService:
                     "lat": round(lat, 5),
                     "lon": round(lon, 5),
                     "travel_time_min": t_min,
-                    "band": travel_time_band(t_min),
+                    "band": travel_time_band(t_min) if reachable else "unreachable",
+                    "reachable": reachable,
                     "population": round(self.dataset.node_pop.get(nid, 0.0)),
                     "ward": self.node_ward_name.get(nid, "Unknown"),
-                    "nearest_hospital_id": hosp.id if hosp else f"STATION_{src_node}",
+                    "nearest_hospital_id": hosp.id if hosp else (f"STATION_{src_node}" if reachable else None),
                 }
             )
 
         return {
             "threshold_min": threshold_min,
             "k": k_clamped,
+            "mode": mode,
             "cells": cells,
             "hospitals": [
                 {"id": h.id, "name": h.name, "lat": h.lat, "lon": h.lon}
@@ -259,17 +330,29 @@ class CityService:
             ],
         }
 
-    def wards(self, threshold_min: int = 20, k: int = 0) -> dict[str, Any]:
-        _validate_threshold(threshold_min)
-        plan = self.get_plan(threshold_min)
-        k_clamped = max(0, min(k, len(plan.stations)))
-        cov = self.get_coverage(threshold_min, k_clamped)
-        rows = compute_ward_metrics(self.dataset, cov, float(threshold_min))
-        return {"threshold_min": threshold_min, "k": k_clamped, "wards": rows}
+    def wards(
+        self,
+        threshold_min: int = 20,
+        k: int = 0,
+        mode: Mode | None = None,
+        scenario: str = "normal",
+        candidate_strategy: str = "underserved_population",
+        min_candidate_spacing_m: float = 1000.0,
+    ) -> dict[str, Any]:
+        _, k_clamped, mode, cov = self._select(
+            threshold_min, k, mode, scenario, candidate_strategy, min_candidate_spacing_m
+        )
+        rows = compute_ward_metrics(self.dataset, cov, float(threshold_min), _time_scale(scenario))
+        centroids = {w.id: (w.lat, w.lon) for w in self.dataset.wards}
+        for r in rows:
+            r["lat"], r["lon"] = centroids[r["ward_id"]]
+        return {"threshold_min": threshold_min, "k": k_clamped, "mode": mode, "wards": rows}
 
-    def hospitals(self, threshold_min: int = 20) -> dict[str, Any]:
+    def hospitals(self, threshold_min: int = 20, scenario: str = "normal") -> dict[str, Any]:
         _validate_threshold(threshold_min)
-        rows = compute_hospital_catchments(self.dataset, self.baseline_coverage, float(threshold_min))
+        rows = compute_hospital_catchments(
+            self.dataset, self.access_coverage, float(threshold_min), _time_scale(scenario)
+        )
         return {
             "threshold_min": threshold_min,
             "note": (
@@ -279,44 +362,55 @@ class CityService:
             "hospitals": rows,
         }
 
+    def roads(self, max_segments: int = 4000) -> dict[str, Any]:
+        """Sampled road segments with modelled speed, for the road-speed map layer."""
+        g = self.dataset.graph
+        edges = [(u, v, t, length) for u, out in g.adj.items() for v, t, length in out if t > 0 and u < v]
+        step = max(1, math.ceil(len(edges) / max_segments))
+        return {
+            "segments": [
+                {"from": list(g.nodes[u]), "to": list(g.nodes[v]), "speed_kph": round(length / t * 3.6, 1)}
+                for u, v, t, length in edges[::step]
+            ]
+        }
+
     def optimize(
         self,
         threshold_min: int = 20,
         k: int = 3,
         candidate_strategy: str = "underserved_population",
         min_candidate_spacing_m: float = 1000.0,
+        scenario: str = "normal",
     ) -> dict[str, Any]:
         _validate_threshold(threshold_min)
-        plan = self.get_plan(
-            threshold_min=threshold_min,
-            max_k=max(k, 8),
-            candidate_strategy=candidate_strategy,
-            min_candidate_spacing_m=min_candidate_spacing_m,
-        )
+        plan = self.get_plan(threshold_min, candidate_strategy, min_candidate_spacing_m, scenario)
         k_clamped = max(0, min(k, len(plan.stations)))
         active = plan.stations[:k_clamped]
+        scale = _time_scale(scenario)
         newly_covered = round(active[-1].cumulative_newly_covered) if active else 0
         baseline_cov_pop = round(plan.baseline_covered_population)
         final_cov_pop = baseline_cov_pop + newly_covered
         total_pop = max(1.0, plan.total_population)
         pct_after = round(final_cov_pop / total_pop * 100.0, 2)
 
+        # Before and after are both ambulance reach, so the difference is only the new sites.
+        before_cov = self.reach_coverage
+        after_cov = self.get_coverage(active, "ambulance_reach")
         base_stats = compute_population_stats(
-            self.dataset.node_pop, self.baseline_coverage, float(threshold_min)
-        )
-        after_cov = self.get_coverage(
-            threshold_min, k_clamped, candidate_strategy, min_candidate_spacing_m
+            self.dataset.node_pop, before_cov, float(threshold_min), scale
         )
         after_stats = compute_population_stats(
-            self.dataset.node_pop, after_cov, float(threshold_min)
+            self.dataset.node_pop, after_cov, float(threshold_min), scale
         )
 
         # Compute before/after ward improvement for top-improved wards
         wards_before = {
-            w["ward"]: w for w in compute_ward_metrics(self.dataset, self.baseline_coverage, float(threshold_min))
+            w["ward"]: w
+            for w in compute_ward_metrics(self.dataset, before_cov, float(threshold_min), scale)
         }
         wards_after = {
-            w["ward"]: w for w in compute_ward_metrics(self.dataset, after_cov, float(threshold_min))
+            w["ward"]: w
+            for w in compute_ward_metrics(self.dataset, after_cov, float(threshold_min), scale)
         }
         ward_improvements = []
         for wname, wa in wards_after.items():
@@ -349,6 +443,10 @@ class CityService:
         return {
             "threshold_min": threshold_min,
             "k": k_clamped,
+            "mode": "ambulance_reach",
+            "mode_note": MODE_NOTES["ambulance_reach"],
+            "scenario": scenario,
+            "candidate_strategy": candidate_strategy,
             "baseline_covered_population": baseline_cov_pop,
             "final_covered_population": final_cov_pop,
             "newly_covered_population": newly_covered,
@@ -373,14 +471,23 @@ class CityService:
                     "cumulative_population_gain": round(s.cumulative_newly_covered),
                     "coverage_pct_after": round(s.coverage_pct_after, 2),
                     "beneficiary_wards": s.beneficiary_wards,
+                    "newly_covered_cells": s.newly_covered_cells,
+                    "candidate_source": candidate_strategy,
                 }
                 for s in active
             ],
         }
 
-    def optimization_curve(self, threshold_min: int = 20, max_k: int = 10) -> dict[str, Any]:
+    def optimization_curve(
+        self,
+        threshold_min: int = 20,
+        max_k: int = 10,
+        scenario: str = "normal",
+        candidate_strategy: str = "underserved_population",
+        min_candidate_spacing_m: float = 1000.0,
+    ) -> dict[str, Any]:
         _validate_threshold(threshold_min)
-        plan = self.get_plan(threshold_min, max_k=max_k)
+        plan = self.get_plan(threshold_min, candidate_strategy, min_candidate_spacing_m, scenario)
         points = [
             {
                 "k": 0,
@@ -409,12 +516,22 @@ class CityService:
         algorithm: Literal["astar", "dijkstra"] = "astar",
         k: int = 0,
         threshold_min: int = 20,
+        mode: Mode | None = None,
+        scenario: str = "normal",
+        candidate_strategy: str = "underserved_population",
+        min_candidate_spacing_m: float = 1000.0,
     ) -> dict[str, Any]:
-        _validate_threshold(threshold_min)
+        plan, k_clamped, mode, cov = self._select(
+            threshold_min, k, mode, scenario, candidate_strategy, min_candidate_spacing_m
+        )
+        scale = _time_scale(scenario)
         target_node = self.dataset.graph.nearest_node(lat, lon)
-        plan = self.get_plan(threshold_min)
-        k_clamped = max(0, min(k, len(plan.stations)))
-        cov = self.get_coverage(threshold_min, k_clamped)
+        snap_m = haversine_meters(lat, lon, *self.dataset.graph.nodes[target_node])
+        if snap_m > load_config()["population"]["max_snap_distance_m"]:
+            raise APIError(
+                404, "OUTSIDE_NETWORK", "Selected point is outside the modelled road network",
+                {"lat": lat, "lon": lon, "snap_distance_m": round(snap_m)},
+            )
 
         if target_node not in cov.nearest_source:
             raise APIError(
@@ -425,11 +542,16 @@ class CityService:
             )
 
         source_node = cov.nearest_source[target_node]
-        base_time_s = self.baseline_coverage.dist.get(target_node, math.inf)
+        base_time_s = self.get_coverage([], mode).dist.get(target_node, math.inf) * scale
 
-        res_astar = astar(self.dataset.graph, source_node, target_node)
-        res_dijk = dijkstra(self.dataset.graph, source_node, target_node)
+        # Direction of travel: patient -> hospital, or ambulance base -> patient.
+        origin, dest = (
+            (target_node, source_node) if mode == "hospital_access" else (source_node, target_node)
+        )
+        res_astar = astar(self.dataset.graph, origin, dest)
+        res_dijk = dijkstra(self.dataset.graph, origin, dest)
         chosen = res_astar if algorithm == "astar" else res_dijk
+        cost_s = chosen.cost_seconds * scale
 
         if source_node in self.hospital_by_node:
             hosp = self.hospital_by_node[source_node]
@@ -450,10 +572,10 @@ class CityService:
         ]
         leaflet_coords = [[c[1], c[0]] for c in geojson_coords]
 
-        travel_min = round(chosen.cost_seconds / 60.0, 2)
+        travel_min = round(cost_s / 60.0, 2)
         baseline_min = round(base_time_s / 60.0, 2) if not math.isinf(base_time_s) else None
         saved_min = (
-            round(max(0.0, (base_time_s - chosen.cost_seconds) / 60.0), 2)
+            round(max(0.0, (base_time_s - cost_s) / 60.0), 2)
             if baseline_min is not None
             else 0.0
         )
@@ -469,7 +591,9 @@ class CityService:
             "source_type": src_type,
             "algorithm": algorithm,
             "distance_m": round(chosen.distance_m, 1),
-            "travel_time_s": round(chosen.cost_seconds, 2),
+            "travel_time_s": round(cost_s, 2),
+            "mode": mode,
+            "scenario": scenario,
             "travel_time_min": travel_min,
             "baseline_time_min": baseline_min,
             "time_saved_min": saved_min,
@@ -489,13 +613,26 @@ class CityService:
             },
         }
 
-    def latest_benchmark(self, force_run: bool = False) -> dict[str, Any]:
-        if not force_run and BENCHMARK_FILE.exists():
-            return json.loads(BENCHMARK_FILE.read_text(encoding="utf-8"))
-        summary = run_benchmark(self.dataset.graph, num_queries=30, seed=42)
-        CACHE_DIR.mkdir(parents=True, exist_ok=True)
-        BENCHMARK_FILE.write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    def latest_benchmark(self) -> dict[str, Any]:
+        """Return the stored summary only; benchmarks are run offline or on explicit request."""
+        if not BENCHMARK_FILE.exists():
+            raise APIError(
+                404, "NO_BENCHMARK",
+                "No stored benchmark. Run: python -m scripts.benchmark_algorithms",
+            )
+        summary = json.loads(BENCHMARK_FILE.read_text(encoding="utf-8"))
+        edges = sum(len(e) for e in self.dataset.graph.adj.values())
+        summary["stale"] = (
+            summary.get("graph_nodes") != len(self.dataset.graph.nodes)
+            or summary.get("graph_edges") != edges
+        )
         return summary
+
+    def run_benchmark_now(self, num_queries: int, seed: int) -> dict[str, Any]:
+        summary = run_benchmark(self.dataset.graph, num_queries=num_queries, seed=seed)
+        BENCHMARK_FILE.parent.mkdir(parents=True, exist_ok=True)
+        BENCHMARK_FILE.write_text(json.dumps(summary, indent=2), encoding="utf-8")
+        return {**summary, "stale": False}
 
     # Legacy helpers for backward compatibility
     def overview(self, k: int = 0, threshold_min: int = 10) -> dict[str, Any]:
@@ -575,6 +712,38 @@ app = FastAPI(
     title="GoldenHour AI — Ambulance Coverage & Station Placement",
     lifespan=lifespan,
 )
+app.add_middleware(GZipMiddleware, minimum_size=2000)
+
+
+def _check_city(city: str | None) -> None:
+    known = load_config()["city"]["id"]
+    if city is not None and city != known:
+        raise APIError(404, "CITY_NOT_FOUND", f"Unknown city '{city}'", {"available": [known]})
+
+
+@app.middleware("http")
+async def city_guard(request: Request, call_next):
+    if request.url.path.startswith("/api/v1/"):
+        try:
+            _check_city(request.query_params.get("city"))
+        except APIError as exc:
+            return await api_error_handler(request, exc)
+    return await call_next(request)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_handler(_: Request, exc: RequestValidationError) -> JSONResponse:
+    errors = [{"field": ".".join(map(str, e["loc"])), "message": e["msg"]} for e in exc.errors()]
+    return JSONResponse(
+        status_code=422,
+        content={"error": {"code": "INVALID_REQUEST", "message": "Request validation failed",
+                           "details": {"errors": errors}}},
+    )
+
+
+@app.get("/health")
+def health() -> dict[str, str]:
+    return {"status": "ok"}
 
 
 @app.exception_handler(APIError)
@@ -604,18 +773,26 @@ def v1_meta() -> dict[str, Any]:
 def v1_overview(
     threshold_min: int = Query(20),
     k: int = Query(0, ge=0, le=10),
+    mode: Mode | None = None,
+    scenario: Scenario = "normal",
+    candidate_strategy: Strategy = "underserved_population",
+    min_candidate_spacing_m: float = Query(1000.0, ge=0, le=10000),
 ) -> dict[str, Any]:
-    return get_service().overview_v1(threshold_min=threshold_min, k=k)
+    return get_service().overview_v1(
+        threshold_min, k, mode, scenario, candidate_strategy, min_candidate_spacing_m
+    )
 
 
 @app.post("/api/v1/route")
-def v1_route(payload: RouteRequest) -> dict[str, Any]:
+def v1_route(
+    payload: RouteRequest,
+    candidate_strategy: Strategy = "underserved_population",
+    min_candidate_spacing_m: float = Query(1000.0, ge=0, le=10000),
+) -> dict[str, Any]:
     return get_service().route_v1(
-        lat=payload.lat,
-        lon=payload.lon,
-        algorithm=payload.algorithm,
-        k=payload.k,
-        threshold_min=payload.threshold_min,
+        **payload.model_dump(),
+        candidate_strategy=candidate_strategy,
+        min_candidate_spacing_m=min_candidate_spacing_m,
     )
 
 
@@ -623,49 +800,69 @@ def v1_route(payload: RouteRequest) -> dict[str, Any]:
 def v1_coverage_cells(
     threshold_min: int = Query(20),
     k: int = Query(0, ge=0, le=10),
+    mode: Mode | None = None,
+    scenario: Scenario = "normal",
+    candidate_strategy: Strategy = "underserved_population",
+    min_candidate_spacing_m: float = Query(1000.0, ge=0, le=10000),
 ) -> dict[str, Any]:
-    return get_service().coverage_cells(threshold_min=threshold_min, k=k)
+    return get_service().coverage_cells(
+        threshold_min, k, mode, scenario, candidate_strategy, min_candidate_spacing_m
+    )
 
 
 @app.get("/api/v1/wards")
 def v1_wards(
     threshold_min: int = Query(20),
     k: int = Query(0, ge=0, le=10),
+    mode: Mode | None = None,
+    scenario: Scenario = "normal",
+    candidate_strategy: Strategy = "underserved_population",
+    min_candidate_spacing_m: float = Query(1000.0, ge=0, le=10000),
 ) -> dict[str, Any]:
-    return get_service().wards(threshold_min=threshold_min, k=k)
+    return get_service().wards(
+        threshold_min, k, mode, scenario, candidate_strategy, min_candidate_spacing_m
+    )
 
 
 @app.get("/api/v1/hospitals")
-def v1_hospitals(threshold_min: int = Query(20)) -> dict[str, Any]:
-    return get_service().hospitals(threshold_min=threshold_min)
+def v1_hospitals(threshold_min: int = Query(20), scenario: Scenario = "normal") -> dict[str, Any]:
+    return get_service().hospitals(threshold_min, scenario)
+
+
+@app.get("/api/v1/roads")
+def v1_roads() -> dict[str, Any]:
+    return get_service().roads()
 
 
 @app.post("/api/v1/optimize")
 def v1_optimize(payload: OptimizeRequest) -> dict[str, Any]:
-    return get_service().optimize(
-        threshold_min=payload.threshold_min,
-        k=payload.k,
-        candidate_strategy=payload.candidate_strategy,
-        min_candidate_spacing_m=payload.min_candidate_spacing_m,
-    )
+    return get_service().optimize(**payload.model_dump())
 
 
 @app.get("/api/v1/optimization/curve")
 def v1_optimization_curve(
     threshold_min: int = Query(20),
-    max_k: int = Query(10, ge=1, le=15),
+    max_k: int = Query(10, ge=0, le=10),
+    scenario: Scenario = "normal",
+    candidate_strategy: Strategy = "underserved_population",
+    min_candidate_spacing_m: float = Query(1000.0, ge=0, le=10000),
 ) -> dict[str, Any]:
-    return get_service().optimization_curve(threshold_min=threshold_min, max_k=max_k)
+    return get_service().optimization_curve(
+        threshold_min, max_k, scenario, candidate_strategy, min_candidate_spacing_m
+    )
 
 
 @app.get("/api/v1/benchmarks/latest")
 def v1_benchmarks_latest() -> dict[str, Any]:
-    return get_service().latest_benchmark(force_run=False)
+    return get_service().latest_benchmark()
 
 
 @app.post("/api/v1/benchmarks/run")
-def v1_benchmarks_run() -> dict[str, Any]:
-    return get_service().latest_benchmark(force_run=True)
+def v1_benchmarks_run(
+    num_queries: int = Query(30, ge=5, le=100),
+    seed: int = Query(42),
+) -> dict[str, Any]:
+    return get_service().run_benchmark_now(num_queries, seed)
 
 
 # --- Legacy endpoints retained for backwards compatibility ---

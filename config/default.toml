@@ -1,0 +1,53 @@
+# GoldenHour AI configuration. Override the path with GOLDENHOUR_CONFIG.
+# Speeds and multipliers are modelling assumptions, not measured traffic.
+
+[city]
+id = "bengaluru"
+name = "Bengaluru"
+center = [12.9716, 77.5946]
+radius_m = 10000
+
+[roads]
+network_type = "drive"
+default_speed_kph = 30
+overpass_timeout_s = 240
+# If Overpass fails, a synthetic fallback mesh is built and cached.
+# Retry live data with: python -m src.data.city_loader
+
+# Used only where OSM has no usable maxspeed tag.
+[roads.fallback_speed_kph]
+motorway = 80
+trunk = 65
+primary = 50
+secondary = 40
+tertiary = 35
+residential = 25
+service = 15
+unclassified = 25
+
+[hospitals]
+# CSV columns: hospital_id,name,lat,lon[,emergency_department,trauma_level,beds]
+curated_csv = ""
+# Only OSM facilities tagged emergency=yes count (many amenity=hospital entries are clinics).
+osm_require_emergency_yes = true
+max_snap_distance_m = 1000
+
+[population]
+# CSV columns: ward_id,name,zone,lat,lon,population. Empty = built-in ward estimates.
+source_csv = ""
+max_snap_distance_m = 2000
+
+[coverage]
+default_threshold_min = 10
+thresholds_min = [5, 10, 15, 20, 30]
+
+[optimization]
+max_k = 8
+max_candidates = 250
+min_candidate_spacing_m = 1000
+
+# Multipliers on free-flow travel time.
+[traffic_scenarios]
+free_flow = 0.85
+normal = 1.0
+peak = 1.35

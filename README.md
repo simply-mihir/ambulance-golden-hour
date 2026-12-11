@@ -1,6 +1,6 @@
 # GoldenHour AI — Ambulance Coverage & Station Placement
 
-An interactive geospatial routing and facility-location system that identifies **ambulance response-time deserts** across Bengaluru's road network and recommends optimal locations for **$k$ new ambulance stations** using custom graph algorithms.
+An interactive geospatial routing and facility-location system that identifies **emergency road-access gaps** across Bengaluru's road network and recommends optimal locations for **$k$ new ambulance stations** using custom graph algorithms.
 
 ## Core Algorithms (Implemented from Scratch, Zero `heapq`)
 - **Indexed Binary Min-Heap** ([src/algorithms/min_heap.py](src/algorithms/min_heap.py)) — array-backed indexed heap with O(log n) `push`, `pop_min`, and `decrease_key`.
@@ -19,19 +19,43 @@ An interactive geospatial routing and facility-location system that identifies *
 6. **Algorithm Performance**: Dijkstra vs A* latency/explored-nodes charts and NetworkX verification status.
 7. **Before / After**: Synchronized side-by-side baseline vs optimized maps and ward-level improvement breakdown.
 
-## Quickstart
+## Quickstart (Python 3.11+)
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 
-# Run unit, property/NetworkX reference, and API schema tests
-pytest -v
-
-# Run offline Dijkstra vs A* vs NetworkX benchmark
-python -m scripts.benchmark_algorithms
-
-# Start the FastAPI + GoldenHour AI dashboard server
+pytest                                  # correctness, acceptance and API tests
+python -m scripts.benchmark_algorithms  # stored results shown on the Algorithms page
+python -m scripts.precompute            # headline metrics + data/processed artifacts
 uvicorn src.api.app:app --host 127.0.0.1 --port 8000
 ```
+
+The first start downloads OpenStreetMap data. If Overpass is unreachable, a
+**synthetic** fallback mesh is built and cached; the header then says
+"Fallback Mesh". Retry live data with `python -m src.data.city_loader`.
+
+Settings (radius, speeds, curated hospital and population CSVs, traffic
+multipliers) are in [config/default.toml](config/default.toml).
+
+## Example output (live OpenStreetMap, 10 km around central Bengaluru)
+
+72 hospitals tagged `emergency=yes`, 9.285M people (built-in ward estimates, not
+census data), 10-minute target, **peak scenario** (assumed 1.35x travel-time
+multiplier), ambulance-reach mode. Reproduce with
+`python -m scripts.precompute --scenario peak`.
+
+| Metric | Baseline | +1 station | +3 stations |
+|---|---:|---:|---:|
+| Population within 10 min | 8,979,265 | 9,110,695 | 9,251,462 |
+| Coverage % | 96.71 | 98.12 | 99.64 |
+| Weighted mean time (min) | 4.58 | 4.45 | 4.34 |
+| p90 time (min) | 7.96 | 7.64 | 7.40 |
+
+Under the free-flow `normal` scenario this area is already ~99.7% covered at 10
+minutes and 100% at 20, so there is little to optimise. That is a property of the
+model and data (OSM speed limits, dense hospital tagging), not a bug.
+
+See [docs/architecture.md](docs/architecture.md) for the model, complexity and
+limitations, and [docs/demo_script.md](docs/demo_script.md) for the walkthrough.
