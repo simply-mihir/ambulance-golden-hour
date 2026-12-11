@@ -422,8 +422,8 @@
         </select>
         <select class="pill-select" id="scenario-select" title="Traffic scenario (assumed multiplier, not live traffic)">
           <option value="free_flow">Free flow (assumed)</option>
-          <option value="normal" selected>Normal (assumed)</option>
-          <option value="peak">Peak (assumed)</option>
+          <option value="normal">Normal (assumed)</option>
+          <option value="peak" selected>Peak (assumed)</option>
         </select>
         <span class="pill">k = <strong class="c-cyan" id="header-k">3</strong> stations</span>
       </div>
@@ -858,7 +858,7 @@
       algo: "astar",
       spacing: 1000,
       strategy: "underserved_population",
-      scenario: "normal",
+      scenario: "peak",
       sortKey: "uncovered_population",
       sortDesc: true,
       lastRouteCoord: null,
@@ -1574,7 +1574,15 @@
       renderAlgorithmsPage(true);
     });
 
-    refreshAll();
+    // Take defaults from the server config before the first load.
+    fetchJson("/api/v1/meta")
+      .then((m) => {
+        state.threshold = m.default_threshold_min;
+        state.scenario = m.default_scenario;
+        document.getElementById("scenario-select").value = state.scenario;
+      })
+      .catch(() => {})
+      .finally(refreshAll);
   </script>
 </body>
 </html>

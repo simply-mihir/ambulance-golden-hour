@@ -196,6 +196,7 @@ class CityService:
             "city_id": load_config()["city"]["id"],
             "thresholds_min": load_config()["coverage"]["thresholds_min"],
             "default_threshold_min": load_config()["coverage"]["default_threshold_min"],
+            "default_scenario": load_config()["coverage"]["default_scenario"],
             "max_k": load_config()["optimization"]["max_k"],
             "traffic_scenarios": load_config()["traffic_scenarios"],
             "modes": MODE_NOTES,

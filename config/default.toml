@@ -39,6 +39,8 @@ max_snap_distance_m = 2000
 
 [coverage]
 default_threshold_min = 10
+# Dashboard opens on this scenario. "peak" is an assumed multiplier, not measured traffic.
+default_scenario = "peak"
 thresholds_min = [5, 10, 15, 20, 30]
 
 [optimization]
