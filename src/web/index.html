@@ -208,7 +208,7 @@
     .map-box-tall { min-height: 530px; }
     .map-legend-overlay {
       position: absolute;
-      top: 14px;
+      bottom: 24px;
       left: 14px;
       z-index: 900;
       background: rgba(15, 23, 42, 0.92);
@@ -547,7 +547,7 @@
                 <input type="checkbox" id="tog-stations" checked />
               </label>
               <label class="toggle-row">
-                <span>Ward centroids (no boundary data)</span>
+                <span>Ward boundaries (share beyond target)</span>
                 <input type="checkbox" id="tog-wards" />
               </label>
               <label class="toggle-row">
@@ -629,7 +629,7 @@
       <div class="card">
         <div class="card-header">
           <span>Most underserved wards</span>
-          <span class="card-sub">Click column header to sort</span>
+          <span class="card-sub">Click column header to sort. People outside any ward polygon are counted in totals but not ranked.</span>
         </div>
         <div style="overflow-x:auto;">
           <table>
@@ -1138,12 +1138,17 @@
         }
       }
       if (document.getElementById("tog-wards").checked) {
-        const data = await fetchJson(`/api/v1/wards?${viewParams()}`);
-        for (const w of data.wards) {
-          L.circleMarker([w.lat, w.lon], { radius: 4, color: "#f8fafc", weight: 1.5, fillOpacity: 0 })
-            .bindTooltip(`<b>${esc(w.ward)}</b><br/>${w.coverage_pct}% of ward within target`)
-            .addTo(wards);
-        }
+        const data = await fetchJson(`/api/v1/wards/boundaries?${viewParams()}`);
+        L.geoJSON(data, {
+          style: (f) => ({
+            color: "#f8fafc", weight: 1, opacity: 0.55,
+            fillColor: f.properties.pct_beyond_target > 10 ? "#ef4444" : "#10b981",
+            fillOpacity: Math.min(0.5, f.properties.pct_beyond_target / 100),
+          }),
+          onEachFeature: (f, layer) => layer.bindTooltip(
+            `<b>${esc(f.properties.name)}</b><br/>${fmtNum(f.properties.total_population)} people · ` +
+            `${f.properties.pct_beyond_target}% beyond target`),
+        }).addTo(wards);
       }
     }
 
@@ -1183,8 +1188,8 @@
         <div style="display:flex; justify-content:space-between; margin-top:4px; font-size:11.5px; color:var(--muted);">
           <span>${lat.toFixed(5)}, ${lon.toFixed(5)}</span></div>
         <div style="display:flex; justify-content:space-between; font-size:11.5px; color:var(--muted);">
-          <span>A* vs Dijkstra nodes</span>
-          <span>${r.comparison.astar_nodes} vs ${r.comparison.dijkstra_nodes} (${r.runtime_ms} ms)</span>
+          <span>${state.algo === "astar" ? "A*" : "Dijkstra"} nodes expanded</span>
+          <span>${fmtNum(r.nodes_expanded)} (${r.runtime_ms} ms)</span>
         </div>
       `;
     }
@@ -1281,7 +1286,8 @@
     }
 
     function renderWardsTable() {
-      const rows = [...(state.wardsRows || [])].sort((a, b) => {
+      // The catch-all bucket for people outside any ward polygon is not a ward, so it is not ranked.
+    const rows = [...(state.wardsRows || [])].filter((w) => !w.unassigned).sort((a, b) => {
         const av = a[state.sortKey];
         const bv = b[state.sortKey];
         if (typeof av === "string") return state.sortDesc ? bv.localeCompare(av) : av.localeCompare(bv);
@@ -1292,7 +1298,7 @@
         .map(
           (w) => `
           <tr>
-            <td><strong>${esc(w.ward)}</strong> <span style="color:var(--muted); font-size:11px;">(${esc(w.zone)})</span></td>
+            <td><strong>${esc(w.ward)}</strong>${w.zone ? ` <span style="color:var(--muted); font-size:11px;">(${esc(w.zone)})</span>` : ""}</td>
             <td>${fmtNum(w.total_population)}</td>
             <td>${w.avg_response_min} min</td>
             <td>${w.p90_response_min} min</td>

@@ -169,6 +169,7 @@ def compute_ward_metrics(
                 "ward_id": e["ward_id"],
                 "ward": e["ward"],
                 "zone": e["zone"],
+                "unassigned": e["ward_id"] == "W_UNASSIGNED",
                 "total_population": round(tot),
                 "covered_population": round(e["covered"]),
                 "uncovered_population": round(uncov),

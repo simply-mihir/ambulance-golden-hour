@@ -66,21 +66,61 @@ class RoadGraph:
         """Return outgoing (or incoming if reverse=True) edges (neighbor, time_s, length_m)."""
         return self.rev_adj.get(u, []) if reverse else self.adj.get(u, [])
 
+    _GRID = 0.005  # ~550 m buckets for nearest-node lookups
+
+    def _bucket(self, lat: float, lon: float) -> tuple[int, int]:
+        return int(math.floor(lat / self._GRID)), int(math.floor(lon / self._GRID))
+
+    def _build_index(self) -> dict[tuple[int, int], list[int]]:
+        index: dict[tuple[int, int], list[int]] = {}
+        for nid, (nlat, nlon) in self.nodes.items():
+            index.setdefault(self._bucket(nlat, nlon), []).append(nid)
+        self._index = index
+        self._index_size = len(self.nodes)
+        return index
+
     def nearest_node(self, lat: float, lon: float) -> int:
-        """Find the nearest graph node to (lat, lon)."""
+        """Find the nearest graph node to (lat, lon) using a bucket grid (exact result)."""
         if not self.nodes:
             raise ValueError("Graph has no nodes")
+        index = getattr(self, "_index", None)
+        if index is None or self._index_size != len(self.nodes):
+            index = self._build_index()
         cos_lat = math.cos(math.radians(lat))
-        best_id = -1
-        best_score = math.inf
-        for nid, (nlat, nlon) in self.nodes.items():
-            dlat = nlat - lat
-            dlon = (nlon - lon) * cos_lat
-            score = dlat * dlat + dlon * dlon
-            if score < best_score:
-                best_score = score
-                best_id = nid
-        return best_id
+        bi, bj = self._bucket(lat, lon)
+        best_id, best_score = -1, math.inf
+        ring = 0
+        while True:
+            cells = (
+                [(bi, bj)]
+                if ring == 0
+                else [
+                    (i, j)
+                    for i in range(bi - ring, bi + ring + 1)
+                    for j in (bj - ring, bj + ring)
+                ]
+                + [
+                    (i, j)
+                    for j in range(bj - ring + 1, bj + ring)
+                    for i in (bi - ring, bi + ring)
+                ]
+            )
+            for cell in cells:
+                for nid in index.get(cell, ()):
+                    nlat, nlon = self.nodes[nid]
+                    score = (nlat - lat) ** 2 + ((nlon - lon) * cos_lat) ** 2
+                    if score < best_score:
+                        best_score, best_id = score, nid
+            # Anything in ring r+1 is at least r buckets away, so stop once beaten.
+            if best_id != -1 and math.sqrt(best_score) <= ring * self._GRID * min(1.0, cos_lat):
+                return best_id
+            ring += 1
+            if ring > 50:  # far outside the network: plain scan
+                return min(
+                    self.nodes,
+                    key=lambda n: (self.nodes[n][0] - lat) ** 2
+                    + ((self.nodes[n][1] - lon) * cos_lat) ** 2,
+                )
 
     def update_max_speed(self) -> float:
         """Compute the maximum implied edge speed (m/s) to guarantee A* admissibility."""

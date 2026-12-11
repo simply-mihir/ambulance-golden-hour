@@ -111,3 +111,49 @@ def test_precompute_artifacts_reconcile(tmp_path) -> None:
     assert (tmp_path / "ward_stats.csv").exists()
     assert (tmp_path / "coverage_cells.geojson").exists()
     assert summary["overview"]["population_total"] == 300
+
+
+def test_grid_population_is_conserved_and_spread_over_cell_nodes() -> None:
+    from src.data.wards import assign_grid_population_to_nodes
+
+    g = RoadGraph()
+    g.add_node(1, 12.9710, 77.5910)
+    g.add_node(2, 12.9712, 77.5912)  # same ~1 km cell as node 1
+    g.add_node(3, 12.9900, 77.6200)
+    cells = [
+        ("a", 12.9714, 77.5914, 1000.0, "W1", "One"),
+        ("b", 12.9901, 77.6202, 500.0, "W2", "Two"),
+        ("c", 13.5, 78.0, 700.0, "W3", "Far"),  # outside the network
+    ]
+    pop, ward, wards = assign_grid_population_to_nodes(g, cells)
+    assert pop[1] == pop[2] == 500.0 and pop[3] == 500.0
+    assert ward[1].name == "One" and sum(pop.values()) == 1500.0
+    assert {w.id for w in wards} == {"W1", "W2", "W3"}
+
+
+def test_nearest_node_matches_brute_force() -> None:
+    import random
+
+    rng = random.Random(7)
+    g = RoadGraph()
+    for i in range(400):
+        g.add_node(i, 12.9 + rng.random() * 0.2, 77.5 + rng.random() * 0.2)
+    for _ in range(60):
+        lat, lon = 12.85 + rng.random() * 0.3, 77.45 + rng.random() * 0.3
+        brute = min(g.nodes, key=lambda n: (g.nodes[n][0] - lat) ** 2 + ((g.nodes[n][1] - lon) * 0.975) ** 2)
+        assert g.nearest_node(lat, lon) == brute
+
+
+def test_grid_nodes_take_the_ward_polygon_they_lie_in() -> None:
+    from shapely.geometry import box
+
+    from src.data.wards import assign_grid_population_to_nodes
+
+    g = RoadGraph()
+    g.add_node(1, 12.9710, 77.5910)
+    g.add_node(2, 12.9712, 77.5990)  # same cell, different ward polygon
+    cells = [("a", 12.9711, 77.5950, 1000.0, "CELLW", "Cell ward")]
+    polys = [("P1", "West", box(77.590, 12.970, 77.595, 12.972)), ("P2", "East", box(77.595, 12.970, 77.600, 12.972))]
+    pop, ward, wards = assign_grid_population_to_nodes(g, cells, cell_deg=0.05, polygons=polys)
+    assert (ward[1].name, ward[2].name) == ("West", "East")
+    assert sum(w.population for w in wards) == 1000

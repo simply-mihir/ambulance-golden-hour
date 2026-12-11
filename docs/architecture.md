@@ -39,20 +39,28 @@ do not change between scenarios. They are assumptions, not measured traffic.
 
 - Times are estimated road travel times, not ambulance response times. No dispatch
   delay, vehicle availability, live traffic or hospital capacity is modelled.
-- Built-in population figures are rough ward estimates spread evenly over the road
-  nodes nearest each ward centroid. Supply `population.source_csv` for real data.
-- No ward polygons are available, so the map shows ward centroids, not boundaries.
-- OSM `amenity=hospital` includes facilities that may not take emergencies. Supply
-  `hospitals.curated_csv` for a vetted list.
-- The fallback mesh is synthetic. Results from it say nothing about Bengaluru.
-- Live 10 km extract (default): OSM speeds are close to free flow, so coverage is
-  ~99.7% at 10 min and 100% at 20 min in `normal`. Use the 5 and 10 minute targets
-  or the `peak` scenario to see a siting problem. Peak is an assumed multiplier.
-- Single city. Wards outside the extract are excluded and listed in `data_quality`.
+- Population is WorldPop 2020 modelled estimates on a 1 km grid, spread evenly over
+  the road nodes in each cell. It is not a census count and ignores where within a
+  cell people actually live.
+- Ward statistics use OSM polygons. About 6% of people fall outside every polygon and
+  are reported but not ranked. Ward boundaries in OSM may differ from official ones.
+- OSM `emergency=yes` is a community tag; some real emergency departments may be
+  untagged and some tagged ones may not take all cases. Supply `hospitals.curated_csv`
+  for a vetted list.
+- OSM speeds are close to free flow. `peak` is an assumed 1.35x multiplier, not
+  measured congestion. Treat absolute minutes with caution and compare scenarios.
+- Hospital access and ambulance reach can differ at k = 0 (one-way streets, and the
+  assumption that hospitals are ambulance bases).
+- The fallback mesh, used only when OSM is unreachable, is synthetic.
+- Single city, and the first load needs about 2 GB of RAM at 18 km.
+- A* is only about 1.2x faster than Dijkstra on this graph: the haversine heuristic
+  is weak because the speed bound comes from the fastest road.
 
 ## Deviations from the handoff package
 
 - Dashboard is one HTML file with Leaflet and hand-drawn charts, not Next.js.
+- Station siting is greedy on 1 km-resolution population, so site coordinates are
+  road nodes near population clusters, not engineering-grade locations.
 - Code lives in `src/` rather than the suggested `backend/` + `frontend/` layout.
 - Graph is adjacency lists, not compressed offset arrays.
 - Artifacts are JSON, GeoJSON and CSV, not Parquet. The API computes in memory at

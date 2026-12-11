@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Literal
@@ -75,6 +76,7 @@ class RouteRequest(BaseModel):
     threshold_min: int = 20
     mode: Mode | None = None
     scenario: Scenario = "normal"
+    compare: bool = False  # also run the other algorithm (slow on large graphs)
 
 
 class OptimizeRequest(BaseModel):
@@ -105,6 +107,22 @@ def _validate_threshold(threshold_min: int) -> None:
         )
 
 
+def _memo(fn):
+    """Cache a read-only service method per argument set (the dataset never changes)."""
+    def wrapper(self, *args, **kwargs):
+        cache = self.__dict__.setdefault("_memo_cache", {})
+        key = (fn.__name__, args, tuple(sorted(kwargs.items())))
+        if key not in cache:
+            if len(cache) >= 128:
+                cache.pop(next(iter(cache)))
+            cache[key] = fn(self, *args, **kwargs)
+        return cache[key]
+
+    wrapper.__name__ = fn.__name__
+    wrapper.__doc__ = fn.__doc__
+    return wrapper
+
+
 class CityService:
     """Holds loaded city graph, cached multi-source coverage maps, and greedy placement plans."""
 
@@ -121,6 +139,7 @@ class CityService:
         self.reach_coverage = multi_source_dijkstra(self.dataset.graph, self.hospital_nodes)
         self.heatmap_nodes = self._sample_heatmap_nodes(max_points=2600)
 
+        self._lock = threading.RLock()
         self._plans: dict[tuple[int, str, float, str], PlacementPlan] = {}
         self._coverage_cache: dict[tuple[int, ...], MultiSourceResult] = {}
 
@@ -138,22 +157,23 @@ class CityService:
         scenario: str = "normal",
     ) -> PlacementPlan:
         key = (threshold_min, candidate_strategy, min_candidate_spacing_m, scenario)
-        if key not in self._plans:
-            if len(self._plans) >= 64:
-                self._plans.pop(next(iter(self._plans)))
-            self._plans[key] = greedy_max_coverage(
-                graph=self.dataset.graph,
-                existing_sources=self.hospital_nodes,
-                node_pop=self.dataset.node_pop,
-                node_ward_name=self.node_ward_name,
-                # A slower scenario is equivalent to a proportionally shorter free-flow budget.
-                threshold_seconds=threshold_min * 60.0 / _time_scale(scenario),
-                max_k=10,
-                baseline=self.reach_coverage,
-                min_candidate_spacing_m=min_candidate_spacing_m,
-                candidate_strategy=candidate_strategy,
-                max_candidates=load_config()["optimization"]["max_candidates"],
-            )
+        with self._lock:  # concurrent requests wait for one build instead of repeating it
+            if key not in self._plans:
+                if len(self._plans) >= 64:
+                    self._plans.pop(next(iter(self._plans)))
+                self._plans[key] = greedy_max_coverage(
+                    graph=self.dataset.graph,
+                    existing_sources=self.hospital_nodes,
+                    node_pop=self.dataset.node_pop,
+                    node_ward_name=self.node_ward_name,
+                    # A slower scenario is equivalent to a proportionally shorter free-flow budget.
+                    threshold_seconds=threshold_min * 60.0 / _time_scale(scenario),
+                    max_k=10,
+                    baseline=self.reach_coverage,
+                    min_candidate_spacing_m=min_candidate_spacing_m,
+                    candidate_strategy=candidate_strategy,
+                    max_candidates=load_config()["optimization"]["max_candidates"],
+                )
         return self._plans[key]
 
     def get_coverage(self, stations: list[Any], mode: Mode) -> MultiSourceResult:
@@ -209,6 +229,7 @@ class CityService:
             },
         }
 
+    @_memo
     def overview_v1(
         self,
         threshold_min: int = 20,
@@ -273,6 +294,7 @@ class CityService:
             "optimization_curve": curve["points"],
         }
 
+    @_memo
     def coverage_cells(
         self,
         threshold_min: int = 20,
@@ -331,6 +353,7 @@ class CityService:
             ],
         }
 
+    @_memo
     def wards(
         self,
         threshold_min: int = 20,
@@ -349,6 +372,28 @@ class CityService:
             r["lat"], r["lon"] = centroids[r["ward_id"]]
         return {"threshold_min": threshold_min, "k": k_clamped, "mode": mode, "wards": rows}
 
+    @_memo
+    def ward_boundaries(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        """Ward polygons (OSM) joined with the same metrics as wards()."""
+        from src.config import ROOT
+
+        rel = load_config()["population"].get("ward_geojson", "")
+        path = ROOT / rel if rel else None
+        if not path or not path.exists():
+            raise APIError(404, "NO_WARD_BOUNDARIES", "No ward boundary file configured")
+        if not hasattr(self, "_ward_geo"):
+            self._ward_geo = json.loads(path.read_text(encoding="utf-8"))
+        stats = {w["ward_id"]: w for w in self.wards(*args, **kwargs)["wards"]}
+        features = []
+        for f in self._ward_geo["features"]:
+            m = stats.get(f["properties"]["ward_id"])
+            if m:  # wards with no represented population are not drawn
+                features.append({**f, "properties": {**f["properties"], **{
+                    k: m[k] for k in ("total_population", "coverage_pct", "pct_beyond_target",
+                                      "avg_response_min", "p90_response_min", "uncovered_population")}}})
+        return {"type": "FeatureCollection", "features": features}
+
+    @_memo
     def hospitals(self, threshold_min: int = 20, scenario: str = "normal") -> dict[str, Any]:
         _validate_threshold(threshold_min)
         rows = compute_hospital_catchments(
@@ -363,6 +408,7 @@ class CityService:
             "hospitals": rows,
         }
 
+    @_memo
     def roads(self, max_segments: int = 4000) -> dict[str, Any]:
         """Sampled road segments with modelled speed, for the road-speed map layer."""
         g = self.dataset.graph
@@ -375,6 +421,7 @@ class CityService:
             ]
         }
 
+    @_memo
     def optimize(
         self,
         threshold_min: int = 20,
@@ -479,6 +526,7 @@ class CityService:
             ],
         }
 
+    @_memo
     def optimization_curve(
         self,
         threshold_min: int = 20,
@@ -521,6 +569,7 @@ class CityService:
         scenario: str = "normal",
         candidate_strategy: str = "underserved_population",
         min_candidate_spacing_m: float = 1000.0,
+        compare: bool = False,
     ) -> dict[str, Any]:
         plan, k_clamped, mode, cov = self._select(
             threshold_min, k, mode, scenario, candidate_strategy, min_candidate_spacing_m
@@ -549,8 +598,8 @@ class CityService:
         origin, dest = (
             (target_node, source_node) if mode == "hospital_access" else (source_node, target_node)
         )
-        res_astar = astar(self.dataset.graph, origin, dest)
-        res_dijk = dijkstra(self.dataset.graph, origin, dest)
+        res_astar = astar(self.dataset.graph, origin, dest) if (compare or algorithm == "astar") else None
+        res_dijk = dijkstra(self.dataset.graph, origin, dest) if (compare or algorithm == "dijkstra") else None
         chosen = res_astar if algorithm == "astar" else res_dijk
         cost_s = chosen.cost_seconds * scale
 
@@ -605,12 +654,16 @@ class CityService:
             "edges_relaxed": chosen.edges_relaxed,
             "runtime_ms": round(chosen.runtime_ms, 3),
             "comparison": {
-                "astar_nodes": res_astar.nodes_explored,
-                "dijkstra_nodes": res_dijk.nodes_explored,
-                "astar_edges": res_astar.edges_relaxed,
-                "dijkstra_edges": res_dijk.edges_relaxed,
-                "astar_ms": round(res_astar.runtime_ms, 3),
-                "dijkstra_ms": round(res_dijk.runtime_ms, 3),
+                name: val
+                for name, val in {
+                    "astar_nodes": res_astar and res_astar.nodes_explored,
+                    "dijkstra_nodes": res_dijk and res_dijk.nodes_explored,
+                    "astar_edges": res_astar and res_astar.edges_relaxed,
+                    "dijkstra_edges": res_dijk and res_dijk.edges_relaxed,
+                    "astar_ms": res_astar and round(res_astar.runtime_ms, 3),
+                    "dijkstra_ms": res_dijk and round(res_dijk.runtime_ms, 3),
+                }.items()
+                if val is not None
             },
         }
 
@@ -673,7 +726,9 @@ class CityService:
         threshold_min: int = 10,
         algo: Literal["astar", "dijkstra"] = "astar",
     ) -> dict[str, Any]:
-        rv1 = self.route_v1(lat=lat, lon=lon, algorithm=algo, k=k, threshold_min=threshold_min)
+        rv1 = self.route_v1(
+            lat=lat, lon=lon, algorithm=algo, k=k, threshold_min=threshold_min, compare=True
+        )
         return {
             "clicked": {"lat": lat, "lon": lon},
             "snapped": {"lat": rv1["snapped_lat"], "lon": rv1["snapped_lon"], "node_id": rv1["snapped_node"]},
@@ -705,7 +760,17 @@ def get_service() -> CityService:
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    get_service()
+    service = get_service()
+    # Build the default station plan off the request path so the first page load is fast.
+    cfg = load_config()
+    def warm() -> None:
+        service.dataset.graph.nearest_node(*cfg["city"]["center"])  # builds the spatial index
+        service.overview_v1(
+            cfg["coverage"]["default_threshold_min"], 3, None,
+            cfg["coverage"]["default_scenario"], "underserved_population", 1000.0,
+        )
+
+    threading.Thread(target=warm, daemon=True).start()
     yield
 
 
@@ -821,6 +886,20 @@ def v1_wards(
     min_candidate_spacing_m: float = Query(1000.0, ge=0, le=10000),
 ) -> dict[str, Any]:
     return get_service().wards(
+        threshold_min, k, mode, scenario, candidate_strategy, min_candidate_spacing_m
+    )
+
+
+@app.get("/api/v1/wards/boundaries")
+def v1_ward_boundaries(
+    threshold_min: int = Query(20),
+    k: int = Query(0, ge=0, le=10),
+    mode: Mode | None = None,
+    scenario: Scenario = "normal",
+    candidate_strategy: Strategy = "underserved_population",
+    min_candidate_spacing_m: float = Query(1000.0, ge=0, le=10000),
+) -> dict[str, Any]:
+    return get_service().ward_boundaries(
         threshold_min, k, mode, scenario, candidate_strategy, min_candidate_spacing_m
     )
 

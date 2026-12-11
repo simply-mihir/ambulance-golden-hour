@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from typing import Any
 
 from src.algorithms.graph import RoadGraph, haversine_meters
 
@@ -120,3 +121,92 @@ def assign_ward_populations_to_nodes(
             node_pop[nid] = per_node
 
     return node_pop, node_ward
+
+
+def assign_grid_population_to_nodes(
+    graph: RoadGraph,
+    cells: list[tuple[str, float, float, float, str, str]],
+    cell_deg: float = 1.0 / 120.0,
+    max_snap_distance_m: float = 2000.0,
+    polygons: list[tuple[str, str, Any]] | None = None,
+) -> tuple[dict[int, float], dict[int, Ward], list[Ward]]:
+    """Spread each population cell over the road nodes inside it.
+
+    A cell with no node inside is snapped to the nearest node within max_snap_distance_m;
+    otherwise it lies outside the modelled network and its people are not counted.
+    cells: (cell_id, lat, lon, population, ward_id, ward_name).
+    """
+    def key(lat: float, lon: float) -> tuple[int, int]:
+        return int(math.floor(lat / cell_deg)), int(math.floor(lon / cell_deg))
+
+    by_cell: dict[tuple[int, int], list[int]] = {}
+    for nid, (nlat, nlon) in graph.nodes.items():
+        by_cell.setdefault(key(nlat, nlon), []).append(nid)
+
+    ward_pop: dict[str, float] = {}
+    ward_names: dict[str, str] = {}
+    ward_pts: dict[str, list[tuple[float, float]]] = {}
+    for _, lat, lon, pop, wid, wname in cells:
+        ward_pop[wid] = ward_pop.get(wid, 0.0) + pop
+        ward_names[wid] = wname
+        ward_pts.setdefault(wid, []).append((lat, lon))
+    wards = {
+        wid: Ward(
+            wid, ward_names[wid], "",
+            sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts),
+            round(ward_pop[wid]),
+        )
+        for wid, pts in ward_pts.items()
+    }
+
+    node_pop: dict[int, float] = {}
+    cell_ward: dict[int, str] = {}
+    for _, lat, lon, pop, wid, _name in cells:
+        nodes = by_cell.get(key(lat, lon))
+        if not nodes:
+            nearest = graph.nearest_node(lat, lon)
+            if haversine_meters(lat, lon, *graph.nodes[nearest]) > max_snap_distance_m:
+                continue
+            nodes = [nearest]
+        share = pop / len(nodes)
+        for nid in nodes:
+            node_pop[nid] = node_pop.get(nid, 0.0) + share
+            cell_ward[nid] = wid  # fallback when no polygon contains the node
+
+    if polygons:
+        # Finer than the 1 km cells: each node takes the ward polygon it lies in.
+        from shapely.geometry import Point
+        from shapely.strtree import STRtree
+
+        geoms = [g for _, _, g in polygons]
+        tree = STRtree(geoms)
+        poly_wards: dict[str, Ward] = {}
+        node_ward = {}
+        for nid in node_pop:
+            lat, lon = graph.nodes[nid]
+            hits = tree.query(Point(lon, lat), predicate="within")
+            if len(hits):
+                pid, pname, _ = polygons[int(min(hits, key=lambda i: geoms[i].area))]
+                node_ward[nid] = poly_wards.setdefault(pid, Ward(pid, pname, "", 0.0, 0.0, 0))
+            else:
+                node_ward[nid] = wards.get(cell_ward[nid]) or poly_wards.setdefault(
+                    "W_UNASSIGNED", Ward("W_UNASSIGNED", "Outside ward boundaries", "", lat, lon, 0)
+                )
+        # Recompute each ward's centroid and population from its nodes.
+        members: dict[str, list[int]] = {}
+        for nid, w in node_ward.items():
+            members.setdefault(w.id, []).append(nid)
+        final: dict[str, Ward] = {}
+        for wid, nids in members.items():
+            w = node_ward[nids[0]]
+            final[wid] = Ward(
+                wid, w.name, "",
+                sum(graph.nodes[n][0] for n in nids) / len(nids),
+                sum(graph.nodes[n][1] for n in nids) / len(nids),
+                round(sum(node_pop[n] for n in nids)),
+            )
+        node_ward = {n: final[w.id] for n, w in node_ward.items()}
+        return node_pop, node_ward, list(final.values())
+
+    node_ward = {nid: wards[wid] for nid, wid in cell_ward.items()}
+    return node_pop, node_ward, list(wards.values())

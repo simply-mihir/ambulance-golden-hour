@@ -16,7 +16,12 @@ import osmnx as ox
 
 from src.algorithms.graph import RoadGraph, haversine_meters
 from src.config import ROOT, load_config
-from src.data.wards import BENGALURU_WARDS, Ward, assign_ward_populations_to_nodes
+from src.data.wards import (
+    BENGALURU_WARDS,
+    Ward,
+    assign_grid_population_to_nodes,
+    assign_ward_populations_to_nodes,
+)
 
 CACHE_DIR = ROOT / "data" / "cache"
 
@@ -213,7 +218,7 @@ def load_bengaluru_dataset(force_refresh: bool = False) -> CityDataset:
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     # Cache key covers every setting (and input CSV) that changes the processed data.
     inputs = [city, roads, hosp_cfg, pop_cfg]
-    for csv_path in (hosp_cfg["curated_csv"], pop_cfg["source_csv"]):
+    for csv_path in (hosp_cfg["curated_csv"], pop_cfg["source_csv"], pop_cfg.get("ward_geojson", "")):
         if csv_path:
             inputs.append(_resolve(csv_path).read_text(encoding="utf-8"))
     digest = hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()[:10]
@@ -305,13 +310,43 @@ def load_bengaluru_dataset(force_refresh: bool = False) -> CityDataset:
         raise RuntimeError("No hospitals available; set hospitals.curated_csv in the config.")
 
     # 3. Assign ward populations to road nodes
-    wards = load_population_csv(_resolve(pop_cfg["source_csv"])) if pop_cfg["source_csv"] else BENGALURU_WARDS
-    node_pop, node_ward = assign_ward_populations_to_nodes(
-        road_graph, wards, max_snap_distance_m=pop_cfg["max_snap_distance_m"]
-    )
+    if pop_cfg["source_csv"] and pop_cfg["format"] == "grid":
+        with _resolve(pop_cfg["source_csv"]).open(newline="", encoding="utf-8") as f:
+            cells = [
+                (r["cell_id"], float(r["lat"]), float(r["lon"]), float(r["population"]),
+                 r["ward_id"], r["ward_name"])
+                for r in csv.DictReader(f)
+            ]
+        polygons = None
+        if pop_cfg.get("ward_geojson") and _resolve(pop_cfg["ward_geojson"]).exists():
+            from shapely.geometry import shape
+
+            gj = json.loads(_resolve(pop_cfg["ward_geojson"]).read_text(encoding="utf-8"))
+            polygons = [
+                (f["properties"]["ward_id"], f["properties"]["name"], shape(f["geometry"]))
+                for f in gj["features"]
+            ]
+        node_pop, node_ward, wards = assign_grid_population_to_nodes(
+            road_graph, cells, max_snap_distance_m=pop_cfg["max_snap_distance_m"], polygons=polygons
+        )
+        # Report against the population in the cell file, not the ward totals.
+        quality_input = round(sum(c[3] for c in cells))
+    else:
+        wards = (
+            load_population_csv(_resolve(pop_cfg["source_csv"]))
+            if pop_cfg["source_csv"] else BENGALURU_WARDS
+        )
+        node_pop, node_ward = assign_ward_populations_to_nodes(
+            road_graph, wards, max_snap_distance_m=pop_cfg["max_snap_distance_m"]
+        )
+        quality_input = None
     quality = build_quality_report(
         road_graph, hospitals, wards, node_pop, node_ward, hosp_cfg["max_snap_distance_m"]
     )
+    if quality_input is not None:
+        quality["population_input"] = quality_input
+        quality["population_not_in_network"] = quality_input - quality["population_represented"]
+        quality["wards_not_represented"] = quality["wards_not_represented"][:10]
     quality["explicit_speed_edge_pct"] = explicit_pct
     quality["road_source"] = data_source
     quality["population_source"] = pop_cfg["source_csv"] or "built-in ward estimates (not census data)"

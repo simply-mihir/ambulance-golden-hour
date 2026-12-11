@@ -5,12 +5,12 @@
 id = "bengaluru"
 name = "Bengaluru"
 center = [12.9716, 77.5946]
-radius_m = 10000
+radius_m = 18000
 
 [roads]
 network_type = "drive"
 default_speed_kph = 30
-overpass_timeout_s = 240
+overpass_timeout_s = 600
 # If Overpass fails, a synthetic fallback mesh is built and cached.
 # Retry live data with: python -m src.data.city_loader
 
@@ -34,7 +34,11 @@ max_snap_distance_m = 1000
 
 [population]
 # CSV columns: ward_id,name,zone,lat,lon,population. Empty = built-in ward estimates.
-source_csv = ""
+# "wards": one representative point per ward. "grid": population cells (see
+# scripts/fetch_population.py), spread over the road nodes inside each cell.
+format = "grid"
+source_csv = "data/population/cells.csv"
+ward_geojson = "data/population/wards.geojson"
 max_snap_distance_m = 2000
 
 [coverage]

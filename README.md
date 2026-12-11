@@ -32,30 +32,41 @@ python -m scripts.precompute            # headline metrics + data/processed arti
 uvicorn src.api.app:app --host 127.0.0.1 --port 8000
 ```
 
-The first start downloads OpenStreetMap data. If Overpass is unreachable, a
+The first start downloads OpenStreetMap data (about 5 to 30 minutes and 2 GB of RAM for the 18 km area; cached afterwards). If Overpass is unreachable, a
 **synthetic** fallback mesh is built and cached; the header then says
 "Fallback Mesh". Retry live data with `python -m src.data.city_loader`.
 
 Settings (radius, speeds, curated hospital and population CSVs, traffic
 multipliers) are in [config/default.toml](config/default.toml).
 
-## Example output (live OpenStreetMap, 10 km around central Bengaluru)
+## Data
 
-72 hospitals tagged `emergency=yes`, 9.285M people (built-in ward estimates, not
-census data), 10-minute target, **peak scenario** (assumed 1.35x travel-time
-multiplier), ambulance-reach mode. Reproduce with
-`python -m scripts.precompute --scenario peak`.
+- Roads and hospitals: OpenStreetMap via OSMnx (18 km around central Bengaluru,
+  94 facilities tagged `emergency=yes`). Speeds are OSM tags or the fallback table
+  in the config.
+- Population: [WorldPop](https://www.worldpop.org) 2020 1 km grid for India (CC BY 4.0),
+  built into `data/population/cells.csv` by `python -m scripts.fetch_population`.
+  Each cell is spread over the road nodes inside it. The raw raster goes in
+  `data/raw/` (not committed).
+- Wards: 456 OSM ward polygons (`data/population/wards.geojson`). Each road node takes
+  the ward polygon it lies in. People outside any polygon are counted in totals but
+  not ranked.
+
+## Example output (live data, 10 min target, peak scenario)
+
+10.89M represented people, ambulance-reach mode, assumed 1.35x peak multiplier.
+Reproduce with `python -m scripts.precompute --scenario peak`.
 
 | Metric | Baseline | +1 station | +3 stations |
 |---|---:|---:|---:|
-| Population within 10 min | 8,979,265 | 9,110,695 | 9,251,462 |
-| Coverage % | 96.71 | 98.12 | 99.64 |
-| Weighted mean time (min) | 4.58 | 4.45 | 4.34 |
-| p90 time (min) | 7.96 | 7.64 | 7.40 |
+| Population within 10 min | 8,514,520 | 8,976,448 | 9,558,459 |
+| Coverage % | 78.19 | 82.44 | 87.78 |
+| Weighted mean time (min) | 6.78 | 6.33 | 5.64 |
+| p90 time (min) | 14.90 | 13.74 | 10.83 |
 
-Under the free-flow `normal` scenario this area is already ~99.7% covered at 10
-minutes and 100% at 20, so there is little to optimise. That is a property of the
-model and data (OSM speed limits, dense hospital tagging), not a bug.
+Hospital access (location to nearest hospital, no new stations) is 76.88% within
+10 minutes in the same scenario. Under `normal` (free flow) the baseline is 87.25%
+and three stations reach 95.52%.
 
 See [docs/architecture.md](docs/architecture.md) for the model, complexity and
 limitations, and [docs/demo_script.md](docs/demo_script.md) for the walkthrough.
