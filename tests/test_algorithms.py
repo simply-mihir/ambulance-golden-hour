@@ -185,3 +185,31 @@ def test_multi_source_dijkstra_reconstruct() -> None:
     path = reconstruct_path(ms, 7)
     assert path[0] in (0, 24)
     assert path[-1] == 7
+
+
+def test_alt_landmarks_keep_astar_exact_and_reduce_work() -> None:
+    from src.algorithms.landmarks import build_landmarks
+
+    rng = random.Random(5)
+    g = RoadGraph()
+    n = 120
+    for i in range(n):
+        g.add_node(i, 12.95 + rng.uniform(0, 0.08), 77.55 + rng.uniform(0, 0.08))
+    for i in range(n):  # ring keeps it strongly connected, chords add shortcuts and one-ways
+        g.add_edge(i, (i + 1) % n, rng.uniform(20, 90))
+        g.add_edge((i + 1) % n, i, rng.uniform(20, 90))
+    for _ in range(200):
+        u, v = rng.randrange(n), rng.randrange(n)
+        if u != v:
+            g.add_edge(u, v, rng.uniform(10, 300))
+    g.update_max_speed()
+
+    plain = [astar(g, s, t, use_landmarks=False) for s, t in [(0, 60), (5, 99), (30, 3)]]
+    g.landmarks = build_landmarks(g, k=4)
+    for (s, t), ref in zip([(0, 60), (5, 99), (30, 3)], plain):
+        alt = astar(g, s, t)
+        assert alt.cost_seconds == pytest.approx(dijkstra(g, s, t).cost_seconds)
+        assert alt.nodes_explored <= ref.nodes_explored
+    for _ in range(40):
+        s, t = rng.randrange(n), rng.randrange(n)
+        assert astar(g, s, t).cost_seconds == pytest.approx(dijkstra(g, s, t).cost_seconds)

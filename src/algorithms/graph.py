@@ -33,6 +33,7 @@ class RoadGraph:
     adj: dict[int, list[tuple[int, float, float]]] = field(default_factory=dict)
     rev_adj: dict[int, list[tuple[int, float, float]]] = field(default_factory=dict)
     max_speed_mps: float = 33.33  # Upper bound for admissible A* heuristic
+    landmarks: object | None = None  # optional ALT landmarks (see landmarks.py)
 
     def add_node(self, node_id: int, lat: float, lon: float) -> None:
         """Add a node with geographic coordinates."""

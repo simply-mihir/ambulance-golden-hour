@@ -128,10 +128,13 @@ def assign_grid_population_to_nodes(
     cells: list[tuple[str, float, float, float, str, str]],
     cell_deg: float = 1.0 / 120.0,
     max_snap_distance_m: float = 2000.0,
-    polygons: list[tuple[str, str, Any]] | None = None,
+    polygons: list[tuple[str, str, Any, int]] | None = None,
+    allocation: str = "spread",
 ) -> tuple[dict[int, float], dict[int, Ward], list[Ward]]:
     """Spread each population cell over the road nodes inside it.
 
+    allocation="spread" shares a cell over the nodes inside it (right for coarse cells);
+    "nearest" gives it to the closest node (right when cells are about road-spacing wide).
     A cell with no node inside is snapped to the nearest node within max_snap_distance_m;
     otherwise it lies outside the modelled network and its people are not counted.
     cells: (cell_id, lat, lon, population, ward_id, ward_name).
@@ -162,7 +165,7 @@ def assign_grid_population_to_nodes(
     node_pop: dict[int, float] = {}
     cell_ward: dict[int, str] = {}
     for _, lat, lon, pop, wid, _name in cells:
-        nodes = by_cell.get(key(lat, lon))
+        nodes = by_cell.get(key(lat, lon)) if allocation == "spread" else None
         if not nodes:
             nearest = graph.nearest_node(lat, lon)
             if haversine_meters(lat, lon, *graph.nodes[nearest]) > max_snap_distance_m:
@@ -178,7 +181,7 @@ def assign_grid_population_to_nodes(
         from shapely.geometry import Point
         from shapely.strtree import STRtree
 
-        geoms = [g for _, _, g in polygons]
+        geoms = [g for _, _, g, _ in polygons]
         tree = STRtree(geoms)
         poly_wards: dict[str, Ward] = {}
         node_ward = {}
@@ -186,7 +189,9 @@ def assign_grid_population_to_nodes(
             lat, lon = graph.nodes[nid]
             hits = tree.query(Point(lon, lat), predicate="within")
             if len(hits):
-                pid, pname, _ = polygons[int(min(hits, key=lambda i: geoms[i].area))]
+                pid, pname, _, _ = polygons[
+                    int(min(hits, key=lambda i: (polygons[i][3], geoms[i].area)))
+                ]
                 node_ward[nid] = poly_wards.setdefault(pid, Ward(pid, pname, "", 0.0, 0.0, 0))
             else:
                 node_ward[nid] = wards.get(cell_ward[nid]) or poly_wards.setdefault(

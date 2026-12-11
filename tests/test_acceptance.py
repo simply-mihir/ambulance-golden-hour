@@ -153,7 +153,25 @@ def test_grid_nodes_take_the_ward_polygon_they_lie_in() -> None:
     g.add_node(1, 12.9710, 77.5910)
     g.add_node(2, 12.9712, 77.5990)  # same cell, different ward polygon
     cells = [("a", 12.9711, 77.5950, 1000.0, "CELLW", "Cell ward")]
-    polys = [("P1", "West", box(77.590, 12.970, 77.595, 12.972)), ("P2", "East", box(77.595, 12.970, 77.600, 12.972))]
+    polys = [("P1", "West", box(77.590, 12.970, 77.595, 12.972), 0), ("P2", "East", box(77.595, 12.970, 77.600, 12.972), 0)]
     pop, ward, wards = assign_grid_population_to_nodes(g, cells, cell_deg=0.05, polygons=polys)
     assert (ward[1].name, ward[2].name) == ("West", "East")
     assert sum(w.population for w in wards) == 1000
+
+
+def test_ward_polygon_beats_village_polygon_and_nearest_allocation() -> None:
+    from shapely.geometry import box
+
+    from src.data.wards import assign_grid_population_to_nodes
+
+    g = RoadGraph()
+    g.add_node(1, 12.9710, 77.5910)
+    g.add_node(2, 12.9800, 77.6000)
+    cells = [("a", 12.9711, 77.5911, 100.0, "X", "x"), ("b", 12.9799, 77.5999, 50.0, "X", "x")]
+    polys = [
+        ("village", "Village", box(77.5905, 12.9705, 77.5915, 12.9715), 1),  # smaller but lower priority
+        ("ward", "Ward", box(77.590, 12.970, 77.601, 12.981), 0),
+    ]
+    pop, ward, _ = assign_grid_population_to_nodes(g, cells, polygons=polys, allocation="nearest")
+    assert pop == {1: 100.0, 2: 50.0}
+    assert ward[1].name == ward[2].name == "Ward"

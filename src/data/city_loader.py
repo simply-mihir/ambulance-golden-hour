@@ -299,7 +299,12 @@ def load_bengaluru_dataset(force_refresh: bool = False) -> CityDataset:
             )
         data_source = "osmnx"
     except Exception as exc:
-        print(f"[city_loader] Overpass unavailable ({exc}); building realistic Bengaluru fallback network.")
+        if not cfg["roads"].get("allow_synthetic_fallback", False):
+            raise RuntimeError(
+                f"OpenStreetMap download failed ({exc}). Retry later or raise roads.overpass_timeout_s. "
+                "Set roads.allow_synthetic_fallback = true only for offline demos."
+            ) from exc
+        print(f"[city_loader] Overpass unavailable ({exc}); building SYNTHETIC fallback network.")
         road_graph, hospitals = _build_bengaluru_fallback_network()
         data_source = "fallback"
         explicit_pct = 0.0
@@ -323,11 +328,12 @@ def load_bengaluru_dataset(force_refresh: bool = False) -> CityDataset:
 
             gj = json.loads(_resolve(pop_cfg["ward_geojson"]).read_text(encoding="utf-8"))
             polygons = [
-                (f["properties"]["ward_id"], f["properties"]["name"], shape(f["geometry"]))
+                (f["properties"]["ward_id"], f["properties"]["name"], shape(f["geometry"]), f["properties"].get("prio", 0))
                 for f in gj["features"]
             ]
         node_pop, node_ward, wards = assign_grid_population_to_nodes(
-            road_graph, cells, max_snap_distance_m=pop_cfg["max_snap_distance_m"], polygons=polygons
+            road_graph, cells, max_snap_distance_m=pop_cfg["max_snap_distance_m"], polygons=polygons,
+            allocation=pop_cfg.get("allocation", "spread"),
         )
         # Report against the population in the cell file, not the ward totals.
         quality_input = round(sum(c[3] for c in cells))
@@ -349,6 +355,10 @@ def load_bengaluru_dataset(force_refresh: bool = False) -> CityDataset:
         quality["wards_not_represented"] = quality["wards_not_represented"][:10]
     quality["explicit_speed_edge_pct"] = explicit_pct
     quality["road_source"] = data_source
+    if roads.get("alt_landmarks", 6) > 0 and getattr(road_graph, "landmarks", None) is None:
+        from src.algorithms.landmarks import build_landmarks
+
+        road_graph.landmarks = build_landmarks(road_graph, k=roads.get("alt_landmarks", 6))
     quality["population_source"] = pop_cfg["source_csv"] or "built-in ward estimates (not census data)"
     quality["built_at_utc"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 

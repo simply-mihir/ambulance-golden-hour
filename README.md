@@ -41,32 +41,38 @@ multipliers) are in [config/default.toml](config/default.toml).
 
 ## Data
 
-- Roads and hospitals: OpenStreetMap via OSMnx (18 km around central Bengaluru,
-  94 facilities tagged `emergency=yes`). Speeds are OSM tags or the fallback table
-  in the config.
-- Population: [WorldPop](https://www.worldpop.org) 2020 1 km grid for India (CC BY 4.0),
-  built into `data/population/cells.csv` by `python -m scripts.fetch_population`.
-  Each cell is spread over the road nodes inside it. The raw raster goes in
-  `data/raw/` (not committed).
-- Wards: 456 OSM ward polygons (`data/population/wards.geojson`). Each road node takes
-  the ward polygon it lies in. People outside any polygon are counted in totals but
-  not ranked.
+- Roads and hospitals: OpenStreetMap via OSMnx (18 km around central Bengaluru, 94
+  facilities tagged `emergency=yes`). Speeds are OSM tags or the fallback table in the config.
+- Population: [WorldPop](https://www.worldpop.org) 2020 100 m building-constrained grid for
+  India (CC BY 4.0), turned into `data/population/cells.csv` by
+  `python -m scripts.fetch_population`. Each 100 m cell goes to its nearest road node. The raw
+  raster (531 MB) goes in `data/raw/` and is not committed.
+- Wards: 541 OSM ward polygons, with village polygons where no ward exists
+  (`data/population/wards.geojson`). Each road node takes the polygon it lies in. About 2.4%
+  of people fall outside every polygon; they are counted in totals but not ranked.
+- If OpenStreetMap cannot be reached the loader stops with an error. Set
+  `roads.allow_synthetic_fallback = true` only for an offline demo with made-up roads.
 
 ## Example output (live data, 10 min target, peak scenario)
 
-10.89M represented people, ambulance-reach mode, assumed 1.35x peak multiplier.
+12.46M represented people, ambulance-reach mode, assumed 1.35x peak multiplier.
 Reproduce with `python -m scripts.precompute --scenario peak`.
 
 | Metric | Baseline | +1 station | +3 stations |
 |---|---:|---:|---:|
-| Population within 10 min | 8,514,520 | 8,976,448 | 9,558,459 |
-| Coverage % | 78.19 | 82.44 | 87.78 |
-| Weighted mean time (min) | 6.78 | 6.33 | 5.64 |
-| p90 time (min) | 14.90 | 13.74 | 10.83 |
+| Population within 10 min | 11,023,049 | 11,366,398 | 11,724,946 |
+| Coverage % | 88.48 | 91.23 | 94.11 |
+| Weighted mean time (min) | 5.30 | 5.10 | 4.87 |
+| p90 time (min) | 10.59 | 9.57 | 8.65 |
 
-Hospital access (location to nearest hospital, no new stations) is 76.88% within
-10 minutes in the same scenario. Under `normal` (free flow) the baseline is 87.25%
-and three stations reach 95.52%.
+Hospital access (location to nearest hospital, no new stations) is 86.97% within 10
+minutes in the same scenario. With free-flow speeds the baseline is 96.36% and three
+stations reach 98.46%. [docs/sensitivity.md](docs/sensitivity.md) shows how these move
+with the congestion multiplier and with hospitals missing from the OSM list.
+
+Benchmark on the full graph (211k nodes): A* with ALT landmarks expands about 11.8k nodes
+per query against 103k for Dijkstra, a median 5.3x speedup, with 0 cost mismatches against
+Dijkstra and NetworkX.
 
 See [docs/architecture.md](docs/architecture.md) for the model, complexity and
 limitations, and [docs/demo_script.md](docs/demo_script.md) for the walkthrough.

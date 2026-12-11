@@ -11,8 +11,10 @@ radius_m = 18000
 network_type = "drive"
 default_speed_kph = 30
 overpass_timeout_s = 600
-# If Overpass fails, a synthetic fallback mesh is built and cached.
-# Retry live data with: python -m src.data.city_loader
+# Fail instead of silently using a synthetic mesh when Overpass is down.
+allow_synthetic_fallback = false
+# ALT landmarks tighten the A* heuristic (0 disables).
+alt_landmarks = 6
 
 # Used only where OSM has no usable maxspeed tag.
 [roads.fallback_speed_kph]
@@ -37,6 +39,9 @@ max_snap_distance_m = 1000
 # "wards": one representative point per ward. "grid": population cells (see
 # scripts/fetch_population.py), spread over the road nodes inside each cell.
 format = "grid"
+raster = "data/raw/ind_ppp_2020_constrained_100m.tif"
+# 100 m cells are about road spacing wide, so each goes to its nearest node.
+allocation = "nearest"
 source_csv = "data/population/cells.csv"
 ward_geojson = "data/population/wards.geojson"
 max_snap_distance_m = 2000

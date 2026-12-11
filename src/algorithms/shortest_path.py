@@ -117,8 +117,9 @@ def astar(
     target: int,
     max_speed_mps: float | None = None,
     reverse: bool = False,
+    use_landmarks: bool = True,
 ) -> PathResult:
-    """Find shortest travel-time path from source to target using A* with admissible Haversine heuristic."""
+    """A* with an admissible heuristic: max(haversine / max speed, ALT landmark bound)."""
     t0 = time.perf_counter()
     if source not in graph.nodes or target not in graph.nodes:
         return PathResult(
@@ -144,11 +145,16 @@ def astar(
     speed = max_speed_mps if max_speed_mps is not None else graph.max_speed_mps
     t_lat, t_lon = graph.nodes[target]
 
+    # ALT bound (forward searches only); the max of two admissible bounds stays admissible.
+    lm = graph.landmarks if (use_landmarks and not reverse and graph.landmarks is not None) else None
+    alt = lm.heuristic_to(target) if lm is not None else None
+
     def heuristic(node_id: int) -> float:
         if speed <= 0:
             return 0.0
         n_lat, n_lon = graph.nodes[node_id]
-        return haversine_meters(n_lat, n_lon, t_lat, t_lon) / speed
+        geo = haversine_meters(n_lat, n_lon, t_lat, t_lon) / speed
+        return max(geo, alt(node_id)) if alt is not None else geo
 
     g_score: dict[int, float] = {source: 0.0}
     parent: dict[int, int | None] = {source: None}
