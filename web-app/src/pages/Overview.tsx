@@ -253,7 +253,7 @@ export function Overview() {
           </motion.div>
           <motion.div {...reveal(3)} className="relative overflow-hidden rounded-[1.75rem] bg-gradient-to-r from-accent-deep via-[#7a2528] to-accent p-4 pl-6 text-white shadow-[0_24px_40px_-24px_rgba(224,71,79,0.7)] md:flex md:items-center md:justify-between md:gap-4">
             <p className="text-sm leading-snug md:max-w-[26rem]">
-              {q.k > 0 && o ? <>Adding <b className="num">{q.k}</b> stations brings <b className="num">{lakh(o.newly_covered_population)} lakh</b> more people inside {q.threshold_min} minutes.</> : "Add stations to see who they bring inside the target."}
+              {q.mode === "hospital_access" ? "Hospital access ignores new stations, since they are ambulance bases. Switch to Reach to see their effect." : q.k > 0 && o ? <>Adding <b className="num">{q.k}</b> stations brings <b className="num">{lakh(o.newly_covered_population)} lakh</b> more people inside {q.threshold_min} minutes.</> : "Add stations to see who they bring inside the target."}
             </p>
             <MagneticButton onClick={() => setPage("siting")} className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-ink px-5 py-2.5 text-sm font-medium text-white hover:bg-black md:mt-0">
               Plan stations <ArrowUpRight size={14} weight="bold" />

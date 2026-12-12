@@ -27,7 +27,7 @@ from src.algorithms.multi_source import MultiSourceResult, multi_source_dijkstra
 from src.algorithms.shortest_path import astar, dijkstra
 from src.algorithms.station_placement import PlacementPlan, coverage_value, greedy_max_coverage
 from src.config import load_config
-from src.data.city_loader import CACHE_DIR, CityDataset, load_bengaluru_dataset
+from src.data.city_loader import CityDataset, load_bengaluru_dataset
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 
@@ -76,8 +76,8 @@ class APIError(Exception):
 
 
 class RouteRequest(BaseModel):
-    lat: float
-    lon: float
+    lat: float = Field(..., ge=-90.0, le=90.0, allow_inf_nan=False)
+    lon: float = Field(..., ge=-180.0, le=180.0, allow_inf_nan=False)
     algorithm: Literal["astar", "dijkstra"] = "astar"
     k: int = Field(0, ge=0, le=10)
     threshold_min: int = 20
@@ -883,6 +883,18 @@ async def validation_error_handler(_: Request, exc: RequestValidationError) -> J
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.exception_handler(Exception)
+async def unexpected_error_handler(_: Request, exc: Exception) -> JSONResponse:
+    """Anything unforeseen still answers in the documented error shape (details stay in the server log)."""
+    import logging
+
+    logging.getLogger("goldenhour").exception("Unhandled error", exc_info=exc)
+    return JSONResponse(
+        status_code=500,
+        content={"error": {"code": "INTERNAL_ERROR", "message": "Unexpected server error", "details": {}}},
+    )
 
 
 @app.exception_handler(APIError)

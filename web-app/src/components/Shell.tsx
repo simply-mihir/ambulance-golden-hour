@@ -71,7 +71,8 @@ function Notifications() {
 }
 
 export function Shell({ children }: { children: ReactNode }) {
-  const { page, setPage, q, set, meta } = useControls();
+  const { page, setPage: go, q, set, meta, setFocus } = useControls();
+  const setPage = (p: Page) => { setFocus(null); go(p); };
   return (
     <div className="mx-auto w-full max-w-[1400px] px-3 pb-10 pt-5 sm:px-6">
       <div className="mb-5 flex items-center justify-between px-1 text-white">

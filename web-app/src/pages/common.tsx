@@ -26,7 +26,8 @@ export function Controls({ onExport }: { onExport?: () => void }) {
   const { q, set, meta, bump } = useControls();
   return (
     <>
-      <div className="flex items-center gap-1 rounded-full bg-ink/5 p-1 ring-1 ring-ink/10" aria-label="New stations">
+      <div className={`flex items-center gap-1 rounded-full bg-ink/5 p-1 ring-1 ring-ink/10 ${q.mode === "hospital_access" ? "opacity-50" : ""}`} aria-label="New stations"
+        title={q.mode === "hospital_access" ? "Stations are ambulance bases, so they do not change hospital access. Switch to Reach." : undefined}>
         <button aria-label="Fewer stations" onClick={() => set({ k: Math.max(0, q.k - 1) })} className="press grid size-8 place-items-center rounded-full text-ink/70 hover:bg-ink hover:text-white"><Minus size={14} weight="bold" /></button>
         <span className="num min-w-[4.2rem] text-center text-sm font-medium text-ink">+{q.k} stations</span>
         <button aria-label="More stations" onClick={() => set({ k: Math.min(meta.max_k, q.k + 1) })} className="press grid size-8 place-items-center rounded-full text-ink/70 hover:bg-ink hover:text-white"><Plus size={14} weight="bold" /></button>
@@ -44,9 +45,12 @@ export function Controls({ onExport }: { onExport?: () => void }) {
   );
 }
 
+/** Quote a text cell and defuse spreadsheet formulas ("=", "+", "-", "@" prefixes). */
+const csvText = (v: string): string => JSON.stringify(/^[=+\-@\t\r]/.test(v) ? `'${v}` : v);
+
 export function exportWards(wards: Ward[]): void {
   const head = ["ward", "people", "covered", "beyond_target", "coverage_pct", "mean_min", "p90_min"];
-  const rows = wards.map((w) => [JSON.stringify(w.ward), w.total_population, w.covered_population, w.uncovered_population, w.coverage_pct, w.avg_response_min, w.p90_response_min].join(","));
+  const rows = wards.map((w) => [csvText(w.ward), w.total_population, w.covered_population, w.uncovered_population, w.coverage_pct, w.avg_response_min, w.p90_response_min].join(","));
   const url = URL.createObjectURL(new Blob([[head.join(","), ...rows].join("\n")], { type: "text/csv" }));
   const a = Object.assign(document.createElement("a"), { href: url, download: "goldenhour_wards.csv" });
   a.click();

@@ -2,6 +2,7 @@ import L from "leaflet";
 import { memo, useEffect, useRef } from "react";
 import type { Cell, HospitalPin, Site } from "../lib/api";
 import type { Focus } from "../lib/controls";
+import { esc } from "../lib/format";
 
 interface Props {
   cells: Cell[];
@@ -64,7 +65,7 @@ export const CoverageMap = memo(function CoverageMap({ cells, hospitals, sites, 
     for (const c of late) {
       const r = 6 + Math.sqrt(c.population) / 9;
       L.circleMarker([c.lat, c.lon], { radius: r, stroke: false, fillColor: "#e0474f", fillOpacity: 0.26 }).addTo(l.cells)
-        .bindTooltip(`${c.ward}<br>${c.population.toLocaleString("en-IN")} people, ${c.reachable ? `${c.travel_time_min.toFixed(1)} min` : "no road route"}`, { className: "gh-tip", direction: "top" });
+        .bindTooltip(`${esc(c.ward)}<br>${c.population.toLocaleString("en-IN")} people, ${c.reachable ? `${c.travel_time_min.toFixed(1)} min` : "no road route"}`, { className: "gh-tip", direction: "top" });
       L.circleMarker([c.lat, c.lon], { radius: Math.max(2.5, r / 3), stroke: false, fillColor: "#e0474f", fillOpacity: 0.7, interactive: false }).addTo(l.cells);
     }
     if (!fitted.current && cells.length) {
@@ -80,7 +81,7 @@ export const CoverageMap = memo(function CoverageMap({ cells, hospitals, sites, 
     l.hospitals.clearLayers();
     for (const h of hospitals) {
       L.marker([h.lat, h.lon], { icon: L.divIcon({ className: "", html: PIN, iconSize: [18, 24], iconAnchor: [9, 24] }) })
-        .addTo(l.hospitals).bindTooltip(h.name, { className: "gh-tip", direction: "top", offset: [0, -20] });
+        .addTo(l.hospitals).bindTooltip(esc(h.name), { className: "gh-tip", direction: "top", offset: [0, -20] });
     }
   }, [hospitals]);
 
@@ -91,7 +92,7 @@ export const CoverageMap = memo(function CoverageMap({ cells, hospitals, sites, 
     for (const s of sites) {
       L.marker([s.lat, s.lon], { icon: siteIcon(s.rank, highlightSite === s.rank), zIndexOffset: 1000 })
         .addTo(l.sites)
-        .bindTooltip(`Station ${s.rank}: ${s.ward}<br>+${s.marginal_population_gain.toLocaleString("en-IN")} people`, { className: "gh-tip", direction: "top", offset: [0, -16] });
+        .bindTooltip(`Station ${s.rank}: ${esc(s.ward)}<br>+${s.marginal_population_gain.toLocaleString("en-IN")} people`, { className: "gh-tip", direction: "top", offset: [0, -16] });
     }
   }, [sites, highlightSite]);
 
@@ -111,7 +112,7 @@ export const CoverageMap = memo(function CoverageMap({ cells, hospitals, sites, 
     if (!l || !map.current || !focus) return;
     l.focus.clearLayers();
     L.circleMarker([focus.lat, focus.lon], { radius: 22, color: "#151312", weight: 2, fillColor: "#e0474f", fillOpacity: 0.18 })
-      .addTo(l.focus).bindTooltip(focus.label, { className: "gh-tip", permanent: true, direction: "top", offset: [0, -14] });
+      .addTo(l.focus).bindTooltip(esc(focus.label), { className: "gh-tip", permanent: true, direction: "top", offset: [0, -14] });
     map.current.flyTo([focus.lat, focus.lon], 13, { duration: 1.1 });
   }, [focus]);
 

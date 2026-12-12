@@ -189,8 +189,6 @@ def page_map() -> None:
             text=[f["properties"]["name"] for f in gj["features"]],
             hovertemplate="%{text}<br>%{z:.0f}% beyond target<extra></extra>"))
     else:
-        order = ["0-10", "10-20", "20-30", "30+"]
-        cols = {"0-10": T.COVERED, "10-20": T.LATE, "20-30": T.UNCOVERED, "30+": "#5A0A18"}
         in_window = df["travel_time_min"] <= threshold
         for name, mask, color in ((f"Within {threshold} min", in_window, T.COVERED), (f"Beyond {threshold} min", ~in_window, T.UNCOVERED)):
             d = df[mask]
@@ -363,7 +361,7 @@ def page_assumptions() -> None:
            "Everything is a scenario output built from open data. This page lists the inputs and shows how far the results move when they are wrong.")
     q = meta["data_quality"]
     st.markdown(T.kpi_row([
-        T.kpi("People represented", f"{q['population_represented'] / 1e6:.2f}M", f"source: WorldPop 100 m"),
+        T.kpi("People represented", f"{q['population_represented'] / 1e6:.2f}M", "source: WorldPop 100 m"),
         T.kpi("Road network", f"{meta['graph_stats']['nodes'] / 1e3:.0f}k nodes", f"{q.get('road_source', '')} · {q.get('explicit_speed_edge_pct', 0):.0f}% edges with tagged speed"),
         T.kpi("Hospitals", str(meta["graph_stats"]["hospitals"]), "OSM emergency=yes"),
         T.kpi("Wards", str(meta["graph_stats"]["wards"]), "OSM polygons"),

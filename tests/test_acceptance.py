@@ -211,3 +211,20 @@ def test_docs_endpoint_serves_studies_and_rejects_unknown_names(client) -> None:
     ok = client.get("/api/v1/docs/robustness")
     assert ok.status_code == 200 and ok.json()["markdown"].startswith("# ")
     assert client.get("/api/v1/docs/passwords").status_code == 422
+
+
+@pytest.mark.parametrize("body", ['{"lat": NaN, "lon": 77.5}', '{"lat": 12.9, "lon": Infinity}', '{"lat": 123, "lon": 77.5}'])
+def test_route_rejects_non_finite_and_out_of_range_coordinates(client, body) -> None:
+    r = client.post("/api/v1/route", content=body, headers={"Content-Type": "application/json"})
+    assert r.status_code == 422 and r.json()["error"]["code"] == "INVALID_REQUEST"
+
+
+def test_unexpected_errors_use_the_error_contract(client, monkeypatch) -> None:
+    def boom(*_a, **_k):
+        raise RuntimeError("secret internals")
+
+    monkeypatch.setattr(CityService, "meta", boom)
+    quiet = TestClient(app, raise_server_exceptions=False)
+    r = quiet.get("/api/v1/meta")
+    assert r.status_code == 500
+    assert r.json()["error"]["code"] == "INTERNAL_ERROR" and "secret" not in r.text

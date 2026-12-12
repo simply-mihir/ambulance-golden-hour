@@ -17,10 +17,9 @@ import pandas as pd
 import osmnx as ox
 import rasterio
 from rasterio.windows import from_bounds
-from shapely.geometry import mapping, Point
+from shapely.geometry import mapping
 from shapely.strtree import STRtree
 
-from src.algorithms.graph import haversine_meters
 from src.config import ROOT, load_config
 
 OUT = ROOT / "data" / "population"
@@ -109,7 +108,7 @@ def main() -> None:
         json.dumps({"type": "FeatureCollection", "features": features}), encoding="utf-8"
     )
     total = sum(c[3] for c in cells)
-    used = {hit[2] for hit in best.values()}
+    {hit[2] for hit in best.values()}
     print(f"{len(cells)} cells, {total:,.0f} people, {len(features)} wards -> {OUT}")
 
 
