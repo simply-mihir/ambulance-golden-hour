@@ -1018,6 +1018,17 @@ def v1_benchmarks_run(
     return get_service().run_benchmark_now(num_queries, seed)
 
 
+@app.get("/api/v1/docs/{name}")
+def v1_docs(name: Literal["sensitivity", "robustness"]) -> dict[str, str]:
+    """Study write-ups shown on the dashboards' Assumptions pages."""
+    from src.config import ROOT
+
+    path = ROOT / "docs" / f"{name}.md"
+    if not path.exists():
+        raise APIError(404, "NO_DOC", f"Run: python -m scripts.{name}")
+    return {"markdown": path.read_text(encoding="utf-8")}
+
+
 # --- Legacy endpoints retained for backwards compatibility ---
 
 @app.get("/api/overview")
@@ -1037,3 +1048,12 @@ def api_route(
     algo: Literal["astar", "dijkstra"] = Query("astar"),
 ) -> dict[str, Any]:
     return get_service().route(lat=lat, lon=lon, k=k, threshold_min=threshold, algo=algo)
+
+
+# React dashboard (web-app/): build with `npm run build`, served at /app/. The original HTML
+# dashboard at / is unchanged.
+_REACT_DIST = Path(__file__).resolve().parents[2] / "web-app" / "dist"
+if _REACT_DIST.exists():
+    from fastapi.staticfiles import StaticFiles
+
+    app.mount("/app", StaticFiles(directory=_REACT_DIST, html=True), name="react-dashboard")

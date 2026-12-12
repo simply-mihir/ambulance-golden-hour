@@ -1,0 +1,89 @@
+@import "tailwindcss";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+@import "leaflet/dist/leaflet.css";
+
+@theme {
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
+  --color-page: #0d0b0b;
+  --color-frame: #e4e3e1;
+  --color-ink: #151312;
+  --color-panel: #1d1b1b;
+  --color-panel-2: #262323;
+  --color-muted: #6f6f6f;
+  --color-soft: #c5c5c5;
+  --color-accent: #e0474f;
+  --color-accent-deep: #521b1a;
+  --color-rose: #ca9396;
+  --color-ok: #80a756;
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+html, body, #root { min-height: 100dvh; }
+body {
+  margin: 0;
+  background: var(--color-page);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  background-image:
+    radial-gradient(60rem 28rem at 85% 108%, rgba(224, 71, 79, 0.22), transparent 70%),
+    radial-gradient(40rem 24rem at 0% 0%, rgba(82, 27, 26, 0.35), transparent 70%);
+  background-attachment: fixed;
+}
+.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+
+/* Frosted panel sitting over the map: refracted edge, tinted shadow. */
+.glass {
+  background: linear-gradient(160deg, rgba(112, 110, 110, 0.82), rgba(84, 82, 82, 0.78));
+  backdrop-filter: blur(22px) saturate(1.1);
+  -webkit-backdrop-filter: blur(22px) saturate(1.1);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 18px 40px -18px rgba(21, 19, 18, 0.55);
+  color: #f3f2f1;
+}
+.panel-dark {
+  background: linear-gradient(180deg, #232020, #1a1818);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 24px 40px -24px rgba(13, 11, 11, 0.8);
+  color: #ecebea;
+}
+
+/* Spotlight border: --mx/--my are written straight to the element, no React re-render. */
+.spot { position: relative; isolation: isolate; transition: transform 0.5s var(--ease-out-expo), box-shadow 0.5s var(--ease-out-expo); }
+.spot::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 50%), rgba(224, 71, 79, 0.85), transparent 62%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+  opacity: 0; transition: opacity 0.35s;
+}
+.spot:hover::before { opacity: 1; }
+.spot:hover { transform: translateY(-2px); }
+
+.press { transition: transform 0.25s var(--ease-out-expo), background-color 0.25s, color 0.25s, border-color 0.25s; }
+.press:active { transform: translateY(1px) scale(0.98); }
+
+.skel { position: relative; overflow: hidden; background: rgba(127, 127, 127, 0.22); border-radius: 10px; }
+.skel::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent); animation: shimmer 1.4s infinite; }
+@keyframes shimmer { to { transform: translateX(100%); } }
+
+.pin-pulse::after { content: ""; position: absolute; inset: -6px; border-radius: 999px; border: 2px solid rgba(224, 71, 79, 0.7);
+  animation: ping 2.2s cubic-bezier(0, 0, 0.2, 1) infinite; }
+@keyframes ping { 0% { transform: scale(0.7); opacity: 0.9; } 80%, 100% { transform: scale(1.7); opacity: 0; } }
+
+.leaflet-container { font-family: var(--font-sans); background: #d7d6d4; }
+.map-wash .leaflet-tile-pane { filter: grayscale(1) contrast(0.78) brightness(1.12); }
+.leaflet-tooltip.gh-tip { background: #151312; color: #f3f2f1; border: 0; border-radius: 10px; padding: 6px 10px; font-size: 12px;
+  box-shadow: 0 10px 24px -10px rgba(0, 0, 0, 0.6); }
+.leaflet-tooltip.gh-tip::before { display: none; }
+.leaflet-control-zoom a { background: rgba(255, 255, 255, 0.85) !important; color: #151312 !important; border: 0 !important; }
+.leaflet-control-attribution { background: rgba(255, 255, 255, 0.6) !important; font-size: 10px; }
+
+input[type="range"].gh-range { accent-color: var(--color-accent); }
+::selection { background: var(--color-accent); color: #fff; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

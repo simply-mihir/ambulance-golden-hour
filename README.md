@@ -19,9 +19,15 @@ An interactive geospatial routing and facility-location system that identifies *
 6. **Algorithm Performance**: Dijkstra vs A* latency/explored-nodes charts and NetworkX verification status.
 7. **Before / After**: Synchronized side-by-side baseline vs optimized maps and ward-level improvement breakdown.
 
-## Two dashboards, one engine
+## Three front ends, one engine
 
 - **HTML dashboard** (`uvicorn`, port 8000): the original 7-page Leaflet interface, unchanged.
+- **React dashboard** ([web-app/](web-app), served at `http://127.0.0.1:8000/app/` once the API is running): a
+  dark-and-light analytics layout (Vite, React, TypeScript, Tailwind v4, Framer Motion, Phosphor icons,
+  Leaflet; Geist fonts). A grey map with red demand blobs sits behind frosted stat cards, with a ward table,
+  travel-time chart, station siting with the optimality certificate, hospital catchments, a live route finder
+  and the study write-ups. The built bundle is committed in `web-app/dist`; to change it run
+  `cd web-app && npm install && npm run build` (`npm run dev` proxies `/api` to port 8000).
 - **Streamlit dashboard** (`streamlit run dashboard/streamlit_app.py`): a second front end over the same
   `CityService`, so every figure matches. Pages: overview, coverage map, station siting (with optimality
   certificate and fairness table), wards and equity, hospitals, algorithms with a live route finder, and an

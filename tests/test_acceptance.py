@@ -205,3 +205,9 @@ def test_optimize_reports_optimality_and_equity_blocks(monkeypatch) -> None:
     eq = client.post("/api/v1/optimize", json={"threshold_min": 10, "k": 1, "scenario": "normal",
                                                "candidate_strategy": "equity_weighted"})
     assert eq.status_code == 200 and eq.json()["optimality"]["objective"] == "equity"
+
+
+def test_docs_endpoint_serves_studies_and_rejects_unknown_names(client) -> None:
+    ok = client.get("/api/v1/docs/robustness")
+    assert ok.status_code == 200 and ok.json()["markdown"].startswith("# ")
+    assert client.get("/api/v1/docs/passwords").status_code == 422
