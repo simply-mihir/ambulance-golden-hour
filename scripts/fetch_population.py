@@ -11,6 +11,7 @@ from __future__ import annotations
 import csv
 import json
 import math
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -22,7 +23,7 @@ from shapely.strtree import STRtree
 
 from src.config import ROOT, load_config
 
-OUT = ROOT / "data" / "population"
+OUT = ROOT / Path(load_config()["population"]["source_csv"]).parent
 
 
 def main() -> None:

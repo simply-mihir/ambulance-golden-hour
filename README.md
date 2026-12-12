@@ -1,6 +1,6 @@
 # GoldenHour AI — Ambulance Coverage & Station Placement
 
-An interactive geospatial routing and facility-location system that identifies **emergency road-access gaps** across Bengaluru's road network and recommends optimal locations for **$k$ new ambulance stations** using custom graph algorithms.
+An interactive geospatial routing and facility-location system that identifies **emergency road-access gaps** across Bengaluru's road network (a 25 km study area) and recommends optimal locations for **$k$ new ambulance stations** using custom graph algorithms.
 
 ## Core Algorithms (Implemented from Scratch, Zero `heapq`)
 - **Indexed Binary Min-Heap** ([src/algorithms/min_heap.py](src/algorithms/min_heap.py)) — array-backed indexed heap with O(log n) `push`, `pop_min`, and `decrease_key`.
@@ -26,7 +26,9 @@ An interactive geospatial routing and facility-location system that identifies *
   dark-and-light analytics layout (Vite, React, TypeScript, Tailwind v4, Framer Motion, Phosphor icons,
   Leaflet; Geist fonts). A grey map with red demand blobs sits behind frosted stat cards, with a ward table,
   travel-time chart, station siting with the optimality certificate, hospital catchments, a live route finder
-  and the study write-ups. The built bundle is committed in `web-app/dist`; to change it run
+  and the study write-ups. It also has a **shareable link** to any exact view (settings live in the URL), a
+  synchronised **before / after** map, a **dispatch-delay** control, **dark mode**, keyboard-operable charts and a
+  one-page **Report** that prints or saves as a PDF. The built bundle is committed in `web-app/dist`; to change it run
   `cd web-app && npm install && npm run build` (`npm run dev` proxies `/api` to port 8000).
 - **Streamlit dashboard** (`streamlit run dashboard/streamlit_app.py`): a second front end over the same
   `CityService`, so every figure matches. Pages: overview, coverage map, station siting (with optimality
@@ -46,10 +48,11 @@ python -m scripts.precompute            # headline metrics + data/processed arti
 uvicorn src.api.app:app --host 127.0.0.1 --port 8000
 ```
 
-The repository ships a compact road-network snapshot ([data/snapshot](data/snapshot), 7.6 MB,
+The repository ships a compact road-network snapshot ([data/snapshot](data/snapshot), 9 MB,
 OpenStreetMap extract) and the population and ward files, so a fresh clone needs **no downloads**. The
-first start builds the processed dataset in about 45 seconds and peaks near 0.7 GB of RAM; later starts load a
-cache. To refresh from live OpenStreetMap run `python -m scripts.build_snapshot` (about 3 minutes once OSM
+first start builds the processed dataset in about a minute and peaks near 1 GB of RAM; later starts load a
+cache, and the API pre-builds the plans for every target and scenario in the background so switching a
+control does not wait on a cold plan. To refresh from live OpenStreetMap run `python -m scripts.build_snapshot` (about 3 minutes once OSM
 responses are cached, 30+ minutes cold). If the snapshot is deleted and Overpass is unreachable the loader stops
 with an error; it never silently substitutes made-up roads.
 
@@ -58,12 +61,25 @@ pip install -r requirements.txt
 streamlit run dashboard/streamlit_app.py      # Streamlit dashboard on :8501
 ```
 
+**Docker** (API and React dashboard, no downloads): `docker build -t goldenhour . && docker run -p 8000:8000 goldenhour`,
+then open `http://127.0.0.1:8000/app/`.
+
+**Tests.** `pytest` runs the Python suite (algorithms, siting, API contract). `cd web-app && npx playwright test`
+drives the real dashboard in a browser (every page, shareable links, dispatch delay, dark mode, keyboard charts,
+tooltip escaping, CSV safety); locally add `PW_CHANNEL=chrome PW_PYTHON=/path/to/.venv/bin/python` to use an
+installed Chrome. GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs both on every push.
+
+**Another city.** `python -m scripts.new_city mysuru "Mysuru" 12.2958 76.6394 --radius-km 12` writes
+`config/cities/mysuru.toml` and prints the commands that build its data; point `GOLDENHOUR_CONFIG` at it.
+A curated hospital list (with beds and trauma level, shown in the Hospitals page) goes in
+`hospitals.curated_csv`; see [data/templates](data/templates).
+
 Settings (radius, speeds, curated hospital and population CSVs, traffic
 multipliers) are in [config/default.toml](config/default.toml).
 
 ## Data
 
-- Roads and hospitals: OpenStreetMap via OSMnx (18 km around central Bengaluru, 94
+- Roads and hospitals: OpenStreetMap via OSMnx (25 km around central Bengaluru, 96
   facilities tagged `emergency=yes`). Speeds are OSM tags or the fallback table in the config.
 - Population: [WorldPop](https://www.worldpop.org) 2020 100 m building-constrained grid for
   India (CC BY 4.0), turned into `data/population/cells.csv` by
@@ -77,38 +93,42 @@ multipliers) are in [config/default.toml](config/default.toml).
 
 ## Example output (live data, 10 min target, peak scenario)
 
-12.46M represented people, ambulance-reach mode, assumed 1.35x peak multiplier.
+13.43M represented people, ambulance-reach mode, assumed 1.35x peak multiplier, 25 km study area.
 Reproduce with `python -m scripts.precompute --scenario peak`.
 
 | Metric | Baseline | +1 station | +3 stations |
 |---|---:|---:|---:|
-| Population within 10 min | 11,021,872 | 11,365,221 | 11,724,583 |
-| Coverage % | 88.47 | 91.22 | 94.11 |
-| Weighted mean time (min) | 5.30 | 5.11 | 4.87 |
-| p90 time (min) | 10.60 | 9.57 | 8.65 |
+| Population within 10 min | 11,184,862 | 11,562,894 | 11,953,611 |
+| Coverage % (whole area) | 83.30 | 86.11 | 89.02 |
+| Coverage % (core, within 15 km) | 93.82 | 96.04 | 97.71 |
+| Weighted mean time (min) | 6.19 | 5.93 | 5.59 |
+| p90 time (min) | 12.79 | 12.02 | 10.47 |
 
-Hospital access (location to nearest hospital, no new stations) is 86.97% within 10
-minutes in the same scenario. With free-flow speeds the baseline is 96.36% and three
-stations reach 98.46%. [docs/sensitivity.md](docs/sensitivity.md) shows how these move
-with the congestion multiplier and with hospitals missing from the OSM list.
+Hospital access (location to nearest hospital, no new stations) is 81.97% within 10
+minutes in the same scenario. With free-flow speeds the baseline is 94.21% and three
+stations reach 96.89%. [docs/sensitivity.md](docs/sensitivity.md) shows how these move
+with the congestion multiplier and with hospitals missing from the OSM list. A call-handling
+delay can be set in the dashboards; it shortens the travel budget minute for minute.
 
 ### How far to trust these numbers
 
 - **Siting quality is certified.** For three stations the plan is provably at least 80% of the best possible
   coverage over the 250 candidate sites (the bound is conservative; swap refinement improves greedy by 2 to 3%
-  at k=8). The equity objective costs 0.1 to 0.3 percentage points of headline coverage and moves people out of
-  under-served wards (at k=5, 333k instead of 482k people live in wards below 80% coverage; at k=8, 202k instead of 276k).
-- **The study-area edge matters.** People within 12 km are about 99% covered already; most of the uncovered
-  12.5% live in the outer ring, where hospitals just outside the 18 km extract are not modelled
-  ([docs/robustness.md](docs/robustness.md)). Read the headline as a conservative citywide figure and the
-  recommended sites as "the periphery needs attention".
+  at k=8). The equity objective costs about 0.1 percentage points of headline coverage and moves people out of
+  under-served wards (at k=3, 966k instead of 1.02M people live in wards below 80% coverage).
+- **The study-area edge matters, so both figures are shown.** People within 12 km are 98.5% covered already
+  and within 15 km 93.8%; the 15 to 25 km ring is only 18.6% covered at peak because hospitals just outside the
+  25 km extract are not modelled ([docs/robustness.md](docs/robustness.md)). The whole-area number is a
+  conservative citywide figure, the core number is the fairer one for the city itself, and the `Core`
+  siting strategy only places stations inside the core radius.
 - **Ranges, not points.** Across 25 combinations of congestion (1.0 to 1.75x) and missing hospitals (up to 20%),
-  baseline coverage spans 72 to 96% and three stations always help (+2 to +11 points). The peak-scenario sites
-  keep 85% of each scenario's best gain on average (worst 58%).
+  baseline coverage spans 68 to 91% and three stations always help (+3 to +10 points). The peak-scenario sites
+  keep 90% of each scenario's best gain on average (worst 71%).
 
-Benchmark on the full graph (211k nodes): A* with ALT landmarks expands about 11.8k nodes
-per query against 103k for Dijkstra, a median 5.3x speedup, with 0 cost mismatches against
+Benchmark on the full graph (274k nodes, 40 random queries): A* with ALT landmarks expands about 16.6k nodes
+per query against 124k for Dijkstra, a median 4.0x speedup, with 0 cost mismatches against
 Dijkstra and NetworkX.
 
-See [docs/architecture.md](docs/architecture.md) for the model, complexity and
+See [docs/case_study.md](docs/case_study.md) for the case-study write-up (problem, method, results,
+limitations), [docs/architecture.md](docs/architecture.md) for the model, complexity and
 limitations, and [docs/demo_script.md](docs/demo_script.md) for the walkthrough.

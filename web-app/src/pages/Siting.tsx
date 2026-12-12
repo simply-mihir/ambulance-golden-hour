@@ -7,6 +7,7 @@ import { clearCache } from "../lib/api";
 import { useControls } from "../lib/controls";
 import { int } from "../lib/format";
 import { useCells, useOptimize } from "../lib/hooks";
+import { Segmented } from "../components/ui";
 import { Controls, PageHead } from "./common";
 
 const Stat = ({ label, children }: { label: string; children: React.ReactNode }) => (
@@ -17,21 +18,35 @@ export function Siting() {
   const { q, meta, focus, bump } = useControls();
   const opt = useOptimize();
   const cells = useCells();
+  const baseCells = useCells(0);
+  const [view, setView] = useState<"plan" | "compare">("plan");
   const [hi, setHi] = useState<number | null>(null);
   const o = opt.data;
   const op = o?.optimality;
   return (
     <>
       <PageHead title="Station siting" lede={o?.strategy_note ?? "Where new ambulance stations bring the most people inside the target."}>
+        <Segmented tone="light" size="sm" value={view} onChange={setView} options={[{ value: "plan", label: "Plan" }, { value: "compare", label: "Before / after", title: "Two synchronised maps" }]} />
         <Controls />
       </PageHead>
       {opt.error && <div className="mb-3"><ErrorNote message={opt.error} onRetry={() => { clearCache(); bump(); }} /></div>}
       {q.k === 0 && <div className="panel-dark mb-4 rounded-[1.75rem]"><Empty title="No stations selected" hint="Use the + button above to add stations and see where they should go." /></div>}
       <div className="grid gap-4 lg:grid-cols-[1.35fr_1fr]">
-        <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={spring} className="relative isolate h-[420px] overflow-hidden rounded-[1.75rem] bg-[#d7d6d4] lg:h-auto lg:min-h-[640px]">
-          <CoverageMap className="size-full" cells={cells.data?.cells ?? []} hospitals={cells.data?.hospitals ?? []} sites={o?.sites ?? []} threshold={q.threshold_min}
-            center={meta.center} focus={focus} highlightSite={hi} />
-        </motion.div>
+        {view === "plan" ? (
+          <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={spring} className="relative isolate h-[420px] overflow-hidden rounded-[1.75rem] bg-[#d7d6d4] lg:h-auto lg:min-h-[640px]">
+            <CoverageMap className="size-full" cells={cells.data?.cells ?? []} hospitals={cells.data?.hospitals ?? []} sites={o?.sites ?? []} threshold={q.threshold_min}
+              center={meta.center} focus={focus} highlightSite={hi} />
+          </motion.div>
+        ) : (
+          <div className="grid gap-3 lg:min-h-[640px] lg:grid-rows-2">
+            {([["Before: today's network", baseCells.data, []], [`After: +${q.k} stations`, cells.data, o?.sites ?? []]] as const).map(([label, data, sites]) => (
+              <div key={label} className="relative isolate h-[300px] overflow-hidden rounded-[1.75rem] bg-[#d7d6d4] lg:h-auto">
+                <CoverageMap className="size-full" syncGroup="compare" cells={data?.cells ?? []} hospitals={data?.hospitals ?? []} sites={[...sites]} threshold={q.threshold_min} center={meta.center} focus={null} />
+                <span className="glass pointer-events-none absolute left-3 top-3 z-[500] rounded-full px-3 py-1 text-xs font-medium">{label}</span>
+              </div>
+            ))}
+          </div>
+        )}
         <div className="flex flex-col gap-4">
           <Spot className="panel-dark rounded-[1.75rem] p-6">
             {o ? (

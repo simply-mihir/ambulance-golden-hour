@@ -292,6 +292,7 @@ def greedy_max_coverage(
     max_candidates: int = 250,
     node_multiplier: dict[int, float] | None = None,
     objective: str = "population",
+    candidate_region: set[int] | None = None,
 ) -> PlacementPlan:
     """Build the siting plan: candidates, their coverage sets and the nested greedy stations.
 
@@ -317,7 +318,8 @@ def greedy_max_coverage(
     if still_uncovered and max_k > 0:
         candidates = select_candidate_nodes(
             graph=graph,
-            uncovered_nodes=still_uncovered,
+            # Sites may be restricted to a region; coverage is still counted over everyone.
+            uncovered_nodes=still_uncovered if candidate_region is None else still_uncovered & candidate_region,
             node_pop=weight,  # rank candidates by the same weights the objective uses
             min_candidate_spacing_m=min_candidate_spacing_m,
             max_candidates=max_candidates,

@@ -2,10 +2,14 @@ import { useEffect, useRef, useState } from "react";
 
 export type Mode = "ambulance_reach" | "hospital_access";
 export type Scenario = "free_flow" | "normal" | "peak";
-export type Strategy = "underserved_population" | "equity_weighted" | "top_population_nodes";
+export type Strategy = "underserved_population" | "equity_weighted" | "top_population_nodes" | "core_underserved";
 
 export interface Query {
+  /** Travel budget sent to the API: the target minus any dispatch delay. */
   threshold_min: number;
+  /** Golden-hour target and call-handling delay chosen by the user. */
+  target_min: number;
+  delay_min: number;
   k: number;
   mode: Mode;
   scenario: Scenario;
@@ -19,11 +23,14 @@ export interface Meta {
   default_threshold_min: number;
   default_scenario: Scenario;
   max_k: number;
+  dispatch_delay_options_min: number[];
+  core_radius_m: number;
   traffic_scenarios: Record<Scenario, number>;
   data_quality: Record<string, unknown> & { population_represented: number; population_not_in_network?: number };
   graph_stats: { nodes: number; edges: number; hospitals: number; wards: number };
 }
 export interface Overview {
+  core: { radius_km: number; population: number; covered_pct: number; baseline_covered_pct: number };
   mode_note: string;
   population_total: number;
   population_covered: number;
@@ -53,6 +60,7 @@ export interface Ward {
 export interface HospitalRow {
   id: string; name: string; lat: number; lon: number; catchment_population: number; within_target_population: number;
   median_access_min: number; p90_access_min: number; wards_served: number; emergency_department: string | null;
+  beds?: string | null; trauma_level?: string | null;
 }
 export interface EquityBlock {
   wards_considered: number; worst_ward: string; worst_ward_coverage_pct: number; p10_ward_coverage_pct: number;

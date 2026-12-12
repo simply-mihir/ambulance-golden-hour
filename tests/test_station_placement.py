@@ -164,3 +164,13 @@ def test_equity_multiplier_shifts_choice_to_the_poorly_covered_ward() -> None:
     pick = boosted.select(1).stations[0]
     assert pick.ward_name == "South West"
     assert pick.newly_covered_population == 60_000.0  # reported in real people, not weights
+
+
+def test_candidate_region_restricts_sites_but_not_the_people_counted() -> None:
+    g, node_pop, node_ward = _build_two_cluster_graph()
+    plan = greedy_max_coverage(
+        graph=g, existing_sources=[0], node_pop=node_pop, node_ward_name=node_ward,
+        threshold_seconds=600.0, max_k=1, candidate_region={20, 21},
+    )
+    pick = plan.select(1).stations[0]
+    assert pick.node_id in {20, 21} and pick.ward_name == "South West"

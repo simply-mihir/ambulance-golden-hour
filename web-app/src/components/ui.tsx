@@ -41,6 +41,7 @@ export function Segmented<T extends string | number>({ value, options, onChange,
           <button
             key={String(o.value)}
             role="tab"
+            data-tone={tone}
             aria-selected={active}
             title={o.title}
             onClick={() => onChange(o.value)}

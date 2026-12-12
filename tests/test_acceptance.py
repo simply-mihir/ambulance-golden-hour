@@ -235,3 +235,16 @@ def test_benchmark_falls_back_to_shipped_reference(client, monkeypatch, tmp_path
     body = client.get("/api/v1/benchmarks/latest")
     # No local run and (in this temp layout) no reference file: a clear 404, not a crash.
     assert body.status_code == 404 and body.json()["error"]["code"] == "NO_BENCHMARK"
+
+
+def test_overview_reports_core_area_coverage(client) -> None:
+    o = client.get("/api/v1/overview", params={"threshold_min": 10, "k": 1}).json()
+    assert 0.0 <= o["core"]["baseline_covered_pct"] <= o["core"]["covered_pct"] <= 100.0
+    assert o["core"]["radius_km"] > 0
+
+
+def test_core_strategy_and_dispatch_options_are_exposed(client) -> None:
+    meta = client.get("/api/v1/meta").json()
+    assert meta["dispatch_delay_options_min"] == [0, 1, 2, 3] and meta["core_radius_m"] > 0
+    r = client.post("/api/v1/optimize", json={"threshold_min": 10, "k": 1, "candidate_strategy": "core_underserved"})
+    assert r.status_code == 200 and "core radius" in r.json()["strategy_note"]

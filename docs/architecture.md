@@ -56,18 +56,20 @@ do not change between scenarios. They are assumptions, not measured traffic.
 - Hospitals come from the community-maintained OSM `emergency=yes` tag ([sensitivity.md](sensitivity.md)).
 - `peak` is an assumed 1.35x multiplier; [sensitivity.md](sensitivity.md) and [robustness.md](robustness.md)
   show 0.85x to 2.0x and the spread across scenarios.
-- The 18 km boundary excludes hospitals just outside it, so edge-ring coverage is understated
-  ([robustness.md](robustness.md)). Sites there identify where attention is needed, not exact locations.
+- The 25 km boundary excludes hospitals just outside it, so edge-ring coverage is understated
+  ([robustness.md](robustness.md)). The overview therefore also reports the core area (within 15 km), and the
+  `core_underserved` strategy only sites stations there. Edge sites say where attention is needed, not exact locations.
+- Dispatch delay is a single user-set number of minutes subtracted from the target; crew availability is not modelled.
 - The optimality certificate is relative to the candidate set, not to every road node.
 - Hospital access and ambulance reach differ at k = 0 (one-way streets, hospitals assumed to be bases).
-- Single city. A snapshot makes setup take about 45 seconds and 0.7 GB; rebuilding the OSM extract from scratch
+- One city per running service. `scripts/new_city.py` scaffolds the config for another, but its data must be built (slow). A snapshot makes setup take about a minute and 1 GB; rebuilding the OSM extract from scratch
   is slow and peaks near 2 GB.
 
 ## A* heuristic
 
 `h(v) = max(haversine / max speed, ALT bound)`. The ALT bound uses six landmarks and the
-triangle inequality, so it never overestimates and stays consistent. On the 211k-node graph
-it cuts expanded nodes about 9x against Dijkstra.
+triangle inequality, so it never overestimates and stays consistent. On the 274k-node graph
+it cuts expanded nodes about 7.5x against Dijkstra.
 
 ## Deviations from the handoff package
 
@@ -79,5 +81,5 @@ it cuts expanded nodes about 9x against Dijkstra.
 - Artifacts are JSON, GeoJSON and CSV, not Parquet. The API computes in memory at
   startup and does not read these files.
 - Config is TOML (standard library) instead of YAML.
-- Candidate strategies are `underserved_population` and `top_population_nodes`;
-  major-road and public-facility strategies are not implemented.
+- Candidate strategies are `underserved_population`, `top_population_nodes`, `equity_weighted` and
+  `core_underserved`; major-road and public-facility strategies are not implemented.

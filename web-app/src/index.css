@@ -20,6 +20,18 @@
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+:root { --frame-from: #ebeae8; --frame-to: #d9d8d6; }
+.frame { background: linear-gradient(to bottom, var(--frame-from), var(--frame-to)); }
+
+/* Dark mode: flips the ink/frame tokens; solid ink surfaces keep dark text. */
+html[data-theme="dark"] { --frame-from: #1c1a1a; --frame-to: #141212; --color-frame: #1c1a1a; --color-ink: #ecebea; --color-muted: #a3a1a0; color-scheme: dark; }
+html[data-theme="dark"] .bg-ink, html[data-theme="dark"] .hover\:bg-ink:hover, html[data-theme="dark"] .hover\:bg-black:hover { color: #151312; }
+html[data-theme="dark"] .bg-ink svg, html[data-theme="dark"] .bg-ink .text-white, html[data-theme="dark"] .hover\:bg-ink:hover svg { color: #151312; }
+html[data-theme="dark"] [data-tone="light"][aria-selected="true"] { color: #151312; }
+html[data-theme="dark"] .map-wash .leaflet-tile-pane { filter: grayscale(1) invert(1) contrast(0.82) brightness(0.8); }
+html[data-theme="dark"] .leaflet-container { background: #262424; }
+html[data-theme="dark"] .panel-dark { background: linear-gradient(180deg, #2a2727, #201e1e); }
+
 html, body, #root { min-height: 100dvh; }
 body {
   margin: 0;
@@ -86,4 +98,14 @@ input[type="range"].gh-range { accent-color: var(--color-accent); }
 ::selection { background: var(--color-accent); color: #fff; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+/* Print / save as PDF: only the report page, on white. */
+@media print {
+  body { background: #fff !important; }
+  .no-print { display: none !important; }
+  .frame { background: #fff !important; box-shadow: none !important; padding: 0 !important; }
+  .report-sheet { color: #151312 !important; }
+  .report-sheet * { color: inherit; }
+  @page { margin: 14mm; }
 }

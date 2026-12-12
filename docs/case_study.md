@@ -1,0 +1,96 @@
+# Case study: where should Bengaluru put its next ambulance stations?
+
+## 1. Problem
+
+Survival after major trauma or cardiac arrest depends on how fast care arrives. Planners need to know
+**who cannot be reached within a target time** (the "golden hour" target used here is 10 minutes of travel),
+and **where new ambulance bases would help most**. The question is a facility-location problem on a real
+road network, with real population, and with honest uncertainty about traffic.
+
+## 2. Approach at a glance
+
+```mermaid
+flowchart LR
+    OSM[OpenStreetMap<br/>roads, hospitals, wards] --> L[Loader + offline snapshot]
+    WP[WorldPop 100 m<br/>population] --> L
+    L --> G[Road graph<br/>274k nodes, 677k edges]
+    G --> MS[Multi-source Dijkstra<br/>time to nearest base]
+    MS --> COV[Coverage by target,<br/>scenario and delay]
+    COV --> OPT[Siting: lazy greedy + swaps<br/>+ certified upper bound]
+    OPT --> API[FastAPI CityService]
+    COV --> API
+    API --> R[React dashboard<br/>/app]
+    API --> H[HTML dashboard<br/>/]
+    API --> S[Streamlit dashboard]
+```
+
+Everything below the data loader is implemented from scratch (indexed min-heap, Dijkstra, A\* with ALT
+landmarks, multi-source Dijkstra, CELF greedy). NetworkX is used only as an independent check in the tests
+and the benchmark, which report zero cost mismatches.
+
+## 3. Method
+
+1. **Travel times.** A reversed-graph multi-source search gives each home its time to the nearest hospital
+   (*hospital access*). A forward search from every base gives the time to reach each home (*ambulance reach*).
+   A congestion scenario multiplies every time by a constant; a dispatch delay is subtracted from the target.
+2. **Coverage.** A person is covered if their time is within the budget. Population comes from the WorldPop
+   100 m grid, each cell assigned to its nearest road node.
+3. **Siting.** Up to 250 well-spaced candidate nodes are drawn from underserved areas. Coverage is monotone
+   and submodular, so lazy greedy (CELF) is within 1 - 1/e of optimal; a 1-swap local search then removes
+   greedy's classic mistakes. For any chosen set S, OPT <= f(S) + the sum of the k largest marginal gains, which
+   gives a proven "at least X% of the best possible" figure for every plan.
+4. **Fairness.** An optional objective weights people by `1 + lambda * (1 - ward coverage)`, so poorly covered
+   wards count more. Reported gains remain real people.
+5. **Edge effects.** Hospitals just outside the study area are not modelled, so the outer ring looks worse than
+   it is. Results are therefore reported for the whole area and for the core (within 15 km), and a
+   `core_underserved` strategy places stations only in the core.
+
+## 4. Results (10-minute target, peak congestion, 25 km area, 13.4 M people)
+
+| | Whole area | Core (within 15 km) |
+|---|---:|---:|
+| Covered today (ambulance reach) | 83.3% | 93.8% |
+| With 1 new station | 86.1% | 96.0% |
+| With 3 new stations | 89.0% | 97.7% |
+
+- Three well-placed stations bring about **769,000 more people** inside the window (11.18 M to 11.95 M) and cut the
+  90th-percentile travel time from 12.8 to 10.5 minutes.
+- Under normal (uncongested) traffic the core is already 99.3% covered, so the problem is a peak-hour problem.
+- The 15 to 25 km ring is only 18.6% covered at peak. That is partly real (sparse hospitals on the periphery) and
+  partly an artefact of hospitals beyond the boundary; both statements are in the robustness study.
+- The plan is provably at least 80% of the best possible coverage over the candidate set. The equity objective gives up
+  about 0.1 percentage points of coverage and lowers the number of people living in wards below 80% coverage
+  (966 thousand against 1.02 million with three stations).
+- Across 25 combinations of congestion and missing hospitals, baseline coverage ranges from 68% to 91% and three stations
+  always help (+3 to +10 points). The peak-scenario sites keep 90% of each scenario's best gain on average
+  ([robustness.md](robustness.md), [sensitivity.md](sensitivity.md)).
+- A* with ALT landmarks expands about 7.5x fewer nodes than Dijkstra (4.0x median speedup in time) with identical costs.
+
+## 5. Limitations (read these before quoting a number)
+
+- Times are road-network estimates under an assumed congestion multiplier, not measured response times. Peak is
+  an assumed 1.35x, and the sensitivity study shows what 0.85x to 2.0x does.
+- Population is a modelled 2020 estimate, not a census. Wards and hospitals are community-edited OSM data;
+  about 2.4% of people lie outside every ward polygon.
+- Hospital capacity (beds, staff) is not modelled; catchment is not capacity. A curated hospital list with beds
+  and trauma level can be supplied and is shown, but it does not change the coverage maths.
+- The optimality certificate is relative to the 250 candidate sites, not every road node. Exact site locations are
+  fragile across scenarios (the same site is re-chosen in 28 to 48% of scenarios), but the coverage gain is not
+  (90% of the best gain is kept on average).
+- Proposed stations are ambulance bases, so they do not change *hospital access*.
+- Dispatch delay is one number of minutes, not a distribution; crew availability and simultaneous calls are not modelled.
+
+## 6. What a real deployment would add
+
+Measured speeds from ambulance GPS traces, a hospital list with capacity and specialities, a queueing model for
+simultaneous calls, and a validation against historical response times.
+
+## 7. Reproducing it
+
+```bash
+pip install -r requirements.txt
+pytest                                   # Python tests
+python -m scripts.precompute --scenario peak
+uvicorn src.api.app:app                  # dashboards at / and /app/
+cd web-app && npx playwright test        # browser tests
+```

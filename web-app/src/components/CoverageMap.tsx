@@ -4,7 +4,12 @@ import type { Cell, HospitalPin, Site } from "../lib/api";
 import type { Focus } from "../lib/controls";
 import { esc } from "../lib/format";
 
+const groups = new Map<string, Set<L.Map>>();
+let syncing = false;
+
 interface Props {
+  /** Maps sharing a group name pan and zoom together (before/after view). */
+  syncGroup?: string;
   cells: Cell[];
   hospitals: HospitalPin[];
   sites: Site[];
@@ -29,7 +34,7 @@ function siteIcon(rank: number, active: boolean): L.DivIcon {
   });
 }
 
-export const CoverageMap = memo(function CoverageMap({ cells, hospitals, sites, threshold, center, focus, route, onPick, highlightSite, zoom = 10, className = "" }: Props) {
+export const CoverageMap = memo(function CoverageMap({ cells, hospitals, sites, threshold, center, focus, route, onPick, highlightSite, zoom = 10, className = "", syncGroup }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const layers = useRef<Record<"cells" | "hospitals" | "sites" | "route" | "focus", L.LayerGroup> | null>(null);
@@ -48,7 +53,18 @@ export const CoverageMap = memo(function CoverageMap({ cells, hospitals, sites, 
       route: L.layerGroup().addTo(m), focus: L.layerGroup().addTo(m),
     };
     map.current = m;
-    return () => { m.remove(); map.current = null; layers.current = null; fitted.current = false; };
+    if (syncGroup) {
+      const set = groups.get(syncGroup) ?? new Set<L.Map>();
+      set.add(m);
+      groups.set(syncGroup, set);
+      m.on("move", () => {
+        if (syncing) return;
+        syncing = true;
+        for (const other of set) if (other !== m) other.setView(m.getCenter(), m.getZoom(), { animate: false });
+        syncing = false;
+      });
+    }
+    return () => { if (syncGroup) groups.get(syncGroup)?.delete(m); m.remove(); map.current = null; layers.current = null; fitted.current = false; };
     // The map is created once; data effects below update its layers.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

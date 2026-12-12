@@ -28,6 +28,7 @@ STRATEGIES = {
     "underserved_population": "Maximum people covered",
     "equity_weighted": "Equity-weighted (favour poorly covered wards)",
     "top_population_nodes": "Most populous gaps",
+    "core_underserved": "Core only (stations inside the core radius)",
 }
 MODES = {"ambulance_reach": "Ambulance reach (base to home)", "hospital_access": "Hospital access (home to hospital)"}
 SPACING = 1000.0
@@ -56,7 +57,10 @@ with st.sidebar:
         label_visibility="collapsed",
     )
     st.markdown("---")
-    threshold = st.select_slider("Golden-hour target (minutes)", meta["thresholds_min"], value=meta["default_threshold_min"])
+    target = st.select_slider("Golden-hour target (minutes)", meta["thresholds_min"], value=meta["default_threshold_min"])
+    delay = st.select_slider("Dispatch delay (minutes)", meta["dispatch_delay_options_min"], value=0,
+                             help="Call handling and crew turnout. Travel budget = target minus delay.")
+    threshold = max(1, target - delay)
     scen_names = {"free_flow": "Free flow", "normal": "Normal", "peak": "Peak"}
     scenario = st.radio(
         "Traffic scenario", list(scen_names), index=list(scen_names).index(meta["default_scenario"]),
@@ -134,6 +138,8 @@ def page_overview() -> None:
     st.markdown(T.kpi_row([
         T.kpi("Population inside window", f"{o['population_covered_pct']:.1f}%",
               f'<span class="up">+{gain:.1f} pp</span> vs today ({o["baseline_covered_pct"]:.1f}%)' if k else "Current network", "accent"),
+        T.kpi("Core area (within %d km)" % o["core"]["radius_km"], f"{o['core']['covered_pct']:.1f}%",
+              "edge ring excluded: hospitals just outside the map are not modelled"),
         T.kpi("People covered", f"{o['population_covered'] / 1e5:.1f} lakh", f"of {o['population_total'] / 1e5:.1f} lakh represented"),
         T.kpi("People beyond target", f"{o['population_uncovered'] / 1e5:.1f} lakh", f"{100 - o['population_covered_pct']:.1f}% of population", "warn"),
         T.kpi("Mean travel time", f"{o['weighted_mean_time_min']:.1f} min", f"median {o['weighted_median_time_min']:.1f} min"),

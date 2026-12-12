@@ -5,7 +5,7 @@
 id = "bengaluru"
 name = "Bengaluru"
 center = [12.9716, 77.5946]
-radius_m = 18000
+radius_m = 25000
 
 [roads]
 network_type = "drive"
@@ -54,10 +54,16 @@ default_threshold_min = 10
 # Dashboard opens on this scenario. "peak" is an assumed multiplier, not measured traffic.
 default_scenario = "peak"
 thresholds_min = [5, 10, 15, 20, 30]
+# Minutes of call handling and crew turnout that eat into the target (travel budget = target - delay).
+dispatch_delay_options_min = [0, 1, 2, 3]
 
 [optimization]
 max_k = 8
 max_candidates = 250
+# "core_underserved" siting only places stations within this radius of the centre.
+core_radius_m = 15000
+# Build plans for every target and scenario in the background after startup.
+warm_all = true
 # Equity objective: weight = 1 + lambda * (1 - baseline coverage of the person's ward).
 equity_lambda = 10.0
 min_candidate_spacing_m = 1000

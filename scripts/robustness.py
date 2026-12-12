@@ -2,7 +2,7 @@
 
 Writes docs/robustness.md: python -m scripts.robustness
 1. Study-area boundary: coverage for people inside smaller and smaller circles. People near
-   the edge are far from hospitals that lie outside the 18 km extract, so they are pessimistic.
+   the edge are far from hospitals that lie outside the extract, so they are pessimistic.
 2. Ensemble: congestion multiplier x hospital-list errors. Reports the range of coverage and
    how often each recommended site (or one within 1.5 km) is chosen again.
 """
@@ -17,7 +17,7 @@ from src.algorithms.station_placement import greedy_max_coverage
 from src.api.app import CityService
 from src.config import ROOT, load_config
 
-RADII_KM = [6, 9, 12, 15, 18]
+RADII_KM = [6, 9, 12, 15, 18, 22, 25]
 MULTIPLIERS = [1.0, 1.2, 1.35, 1.5, 1.75]
 DROP = [(0.0, 0), (0.1, 1), (0.1, 2), (0.1, 3), (0.2, 4)]
 K = 3
@@ -47,25 +47,29 @@ def main() -> None:
            f"peak multiplier {peak}, ambulance-reach mode, {K} new stations.", ""]
 
     # 1. Boundary effect
+    radius_km = cfg["city"]["radius_m"] / 1000.0
+    core_km = cfg["optimization"]["core_radius_m"] / 1000.0
+    radii = [r for r in RADII_KM if r <= radius_km]
     plan = svc.get_plan(t_min, "underserved_population", 1000.0, "peak")
     after = svc.get_coverage(svc._sites(plan, K), "ambulance_reach")
     limit = t_min * 60.0 / peak
     out += ["## 1. Does the study-area boundary matter?", "",
             "Coverage among people living within R km of the centre. If the headline depended on the "
-            "18 km cut-off, the edge ring would differ sharply from the core.", "",
+            f"{radius_km:.0f} km cut-off, the edge ring would differ sharply from the core.", "",
             "| People within | Population | Baseline | +3 stations |", "|---:|---:|---:|---:|"]
-    for r in RADII_KM:
+    for r in radii:
         keep = {n for n in ds.node_pop if haversine_meters(lat0, lon0, *g.nodes[n]) <= r * 1000}
         pop = sum(ds.node_pop[n] for n in keep)
         out.append(f"| {r} km | {round(pop):,} | {pct(ds.node_pop, svc.reach_coverage.dist, limit, keep):.1f}% | "
                    f"{pct(ds.node_pop, after.dist, limit, keep):.1f}% |")
-    ring = {n for n in ds.node_pop if haversine_meters(lat0, lon0, *g.nodes[n]) > 15000}
-    out += ["", f"People between 15 and 18 km: baseline {pct(ds.node_pop, svc.reach_coverage.dist, limit, ring):.1f}% "
-            "covered. **The boundary matters.** The core city is already almost fully covered; nearly all "
-            "uncovered people live in the outer ring, where hospitals just outside the 18 km extract are not "
-            "in the model. The citywide headline therefore understates real coverage at the edge, and "
-            "station sites chosen there should be read as 'the edge needs attention', not as exact "
-            "locations. Extending the radius (`city.radius_m`, then `scripts.build_snapshot`) is the fix.", ""]
+    ring = {n for n in ds.node_pop if haversine_meters(lat0, lon0, *g.nodes[n]) > core_km * 1000}
+    out += ["", f"People between {core_km:.0f} and {radius_km:.0f} km: baseline {pct(ds.node_pop, svc.reach_coverage.dist, limit, ring):.1f}% "
+            "covered. **The boundary matters.** The core city is covered far better than the outer ring, where "
+            "hospitals just outside the extract are not in the model. The whole-area headline therefore "
+            "understates real coverage at the edge, so the dashboard also reports the core-area figure "
+            f"(within {core_km:.0f} km), and the `core_underserved` strategy only sites stations in the core. "
+            "Station sites in the outer ring should be read as 'the edge needs attention', not as exact "
+            "locations.", ""]
 
     # 2. Ensemble
     base = svc._sites(plan, K)

@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  Bell, Cpu, FirstAidKit, Gauge, Info, MapPinArea, SquaresFour, Users, ArrowSquareOut, Lightning, Equals, Car,
+  Bell, Cpu, FirstAidKit, Gauge, Info, MapPinArea, SquaresFour, Users, ArrowSquareOut, Lightning, Equals, Car, FileText, LinkSimple, Moon, Sun, Check,
 } from "@phosphor-icons/react";
 import { useControls, type Page } from "../lib/controls";
 import type { Scenario } from "../lib/api";
@@ -14,6 +14,7 @@ const PAGES: { id: Page; label: string; Icon: typeof Gauge }[] = [
   { id: "wards", label: "Wards", Icon: Users },
   { id: "hospitals", label: "Hospitals", Icon: FirstAidKit },
   { id: "algorithms", label: "Algorithms", Icon: Cpu },
+  { id: "report", label: "Report", Icon: FileText },
   { id: "assumptions", label: "Assumptions", Icon: Info },
 ];
 const SCEN: { id: Scenario; Icon: typeof Gauge; label: string }[] = [
@@ -71,11 +72,12 @@ function Notifications() {
 }
 
 export function Shell({ children }: { children: ReactNode }) {
-  const { page, setPage: go, q, set, meta, setFocus } = useControls();
+  const { page, setPage: go, q, set, meta, setFocus, theme, setTheme } = useControls();
+  const [copied, setCopied] = useState(false);
   const setPage = (p: Page) => { setFocus(null); go(p); };
   return (
     <div className="mx-auto w-full max-w-[1400px] px-3 pb-10 pt-5 sm:px-6">
-      <div className="mb-5 flex items-center justify-between px-1 text-white">
+      <div className="no-print mb-5 flex items-center justify-between px-1 text-white">
         <div className="flex items-center gap-3">
           <Logo className="size-9 text-accent" />
           <span className="text-2xl font-medium tracking-tight">GoldenHour</span>
@@ -86,9 +88,9 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
       </div>
 
-      <div className="relative rounded-[2rem] bg-gradient-to-b from-[#ebeae8] to-[#d9d8d6] p-3 shadow-[0_40px_80px_-30px_rgba(0,0,0,0.7)] sm:p-5">
-        <header className="flex flex-wrap items-center gap-3 lg:flex-nowrap">
-          <Logo className="hidden size-9 text-ink [--logo-fg:#ebeae8] sm:block" />
+      <div className="frame relative rounded-[2rem] p-3 shadow-[0_40px_80px_-30px_rgba(0,0,0,0.7)] sm:p-5">
+        <header className="no-print flex flex-wrap items-center gap-3 lg:flex-nowrap">
+          <Logo className="hidden size-9 text-ink [--logo-fg:var(--frame-from)] sm:block" />
           <nav className="order-3 flex w-full gap-1 overflow-x-auto pb-1 lg:order-none lg:w-auto lg:pb-0" aria-label="Sections">
             {PAGES.map(({ id, label }) => (
               <button key={id} onClick={() => setPage(id)} aria-current={page === id ? "page" : undefined}
@@ -108,12 +110,21 @@ export function Shell({ children }: { children: ReactNode }) {
                 </button>
               ))}
             </div>
+            <button aria-label="Copy link to this view" title="Copy a link to this exact view" onClick={() => { void navigator.clipboard.writeText(window.location.href).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1800); }); }}
+              className="press relative grid size-9 place-items-center rounded-full bg-ink/5 ring-1 ring-ink/10 hover:bg-ink hover:text-white">
+              {copied ? <Check size={17} weight="bold" className="text-ok" /> : <LinkSimple size={17} />}
+              <span role="status" className={`pointer-events-none absolute -bottom-8 right-0 whitespace-nowrap rounded-lg bg-ink px-2.5 py-1 text-xs font-medium text-white transition duration-300 ${copied ? "translate-y-0 opacity-100" : "-translate-y-1 opacity-0"}`}>Link copied</span>
+            </button>
+            <button aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`} title="Toggle dark mode" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+              className="press grid size-9 place-items-center rounded-full bg-ink/5 ring-1 ring-ink/10 hover:bg-ink hover:text-white">
+              {theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
+            </button>
             <Notifications />
           </div>
         </header>
 
         <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-[3.25rem_1fr]">
-          <aside className="hidden flex-col items-center gap-2 md:flex" aria-label="Quick navigation">
+          <aside className="no-print hidden flex-col items-center gap-2 md:flex" aria-label="Quick navigation">
             {PAGES.map(({ id, label, Icon }) => (
               <button key={id} onClick={() => setPage(id)} aria-label={label}
                 className={`press group relative grid size-11 place-items-center rounded-full ring-1 ${page === id ? "bg-ink text-white ring-ink" : "bg-ink/5 text-ink/70 ring-ink/10 hover:bg-ink hover:text-white"}`}>
@@ -134,7 +145,7 @@ export function Shell({ children }: { children: ReactNode }) {
           </main>
         </div>
       </div>
-      <p className="mt-4 px-2 text-center text-xs text-white/40">Road data &copy; OpenStreetMap contributors. Population: WorldPop (CC BY 4.0). A planning aid, not a dispatch system.</p>
+      <p className="no-print mt-4 px-2 text-center text-xs text-white/40">Road data &copy; OpenStreetMap contributors. Population: WorldPop (CC BY 4.0). A planning aid, not a dispatch system.</p>
     </div>
   );
 }

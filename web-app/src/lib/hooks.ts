@@ -7,8 +7,9 @@ export function useOverview() {
   const { q, refresh } = useControls();
   return useAsync(() => get<Overview>("/api/v1/overview", qs(q)), [key(q)], refresh);
 }
-export function useCells() {
-  const { q, refresh } = useControls();
+export function useCells(kOverride?: number) {
+  const { q: base, refresh } = useControls();
+  const q = kOverride === undefined ? base : { ...base, k: kOverride };
   return useAsync(() => get<CoverageCells>("/api/v1/coverage/cells", qs(q)), [key(q)], refresh);
 }
 export function useWards() {

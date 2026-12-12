@@ -1,13 +1,13 @@
 {
   "source": "OpenStreetMap contributors (ODbL), via OSMnx",
-  "built_at_utc": "2026-12-11T11:17:54Z",
+  "built_at_utc": "2026-12-12T09:08:06Z",
   "center": [
     12.9716,
     77.5946
   ],
-  "radius_m": 18000,
-  "nodes": 210981,
-  "edges": 526185,
+  "radius_m": 25000,
+  "nodes": 274317,
+  "edges": 676760,
   "hospital_filter": "emergency=yes",
-  "explicit_speed_edge_pct": 1.8
+  "explicit_speed_edge_pct": 1.6
 }

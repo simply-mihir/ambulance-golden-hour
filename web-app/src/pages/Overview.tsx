@@ -79,6 +79,7 @@ function ReachCard() {
         <span className="num text-2xl font-medium">{o?.weighted_p90_time_min.toFixed(1) ?? "--"}</span>
         <span className="num text-xs text-white/60">p90 min</span>
       </div>
+      {o && <p className="mt-1 text-[11px] leading-tight text-white/55" title="The study-area edge is under-covered because hospitals just outside it are not modelled.">Within {o.core.radius_km.toFixed(0)} km of centre: <span className="num text-white/80">{o.core.covered_pct.toFixed(1)}%</span></p>}
       <div className="mt-2">
         {o && nearest ? <Sparkline points={o.cdf.map((p) => ({ x: p.minutes, y: p.pct }))} yDomain={[0, 100]} activeX={nearest.minutes} format={(p) => `${p.x} min: ${p.y.toFixed(1)}% reached`} /> : <Skeleton className="h-16" />}
       </div>
@@ -243,7 +244,7 @@ export function Overview() {
             <Spot className="panel-dark rounded-[1.75rem] p-5 md:p-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-lg font-medium tracking-tight">People reached, by minute</h2>
-                <Segmented size="sm" value={q.threshold_min} onChange={(v) => set({ threshold_min: v })} options={meta.thresholds_min.map((t) => ({ value: t, label: `${t}` , title: `${t}-minute target` }))} />
+                <Segmented size="sm" value={q.target_min} onChange={(v) => set({ target_min: v })} options={meta.thresholds_min.map((t) => ({ value: t, label: `${t}` , title: `${t}-minute target` }))} />
               </div>
               <div className="mt-4">
                 {o ? <TravelChart buckets={buckets} targetLabel={`${q.threshold_min} minute target`} /> : <Skeleton className="h-48" />}

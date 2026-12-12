@@ -27,7 +27,17 @@ export const Sparkline = memo(function Sparkline({ points, yDomain, activeX, onP
   const sp = points.find((p) => p.x === shown) ?? null;
   return (
     <div className="relative">
-      <svg viewBox={`0 0 ${w} ${height}`} className="block w-full overflow-visible" role="img"
+      <svg viewBox={`0 0 ${w} ${height}`} className="block w-full overflow-visible rounded focus-visible:outline-2 focus-visible:outline-accent" role="slider" tabIndex={0}
+        aria-label="Chart. Use left and right arrow keys to read values, Enter to select." aria-valuetext={sp ? format(sp) : "no point selected"}
+        onFocus={() => hover === null && setHover(activeX ?? points[0].x)}
+        onBlur={() => setHover(null)}
+        onKeyDown={(e) => {
+          const i = points.findIndex((p) => p.x === (hover ?? activeX ?? points[0].x));
+          if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+            e.preventDefault();
+            setHover(points[clamp(i + (e.key === "ArrowRight" ? 1 : -1), 0, points.length - 1)].x);
+          } else if (e.key === "Enter" && hover !== null) onPick?.(hover);
+        }}
         onMouseMove={(e) => {
           const r = e.currentTarget.getBoundingClientRect();
           const rel = clamp((e.clientX - r.left) / r.width, 0, 1) * w;
@@ -74,7 +84,13 @@ export const TravelChart = memo(function TravelChart({ buckets, targetLabel }: {
   const hb = hover !== null ? buckets[hover] : null;
   return (
     <div className="relative">
-      <svg viewBox={`0 0 ${W} ${H}`} className="block w-full overflow-visible" role="img" aria-label={`Share of people by travel time. ${targetLabel}`}>
+      <svg viewBox={`0 0 ${W} ${H}`} className="block w-full overflow-visible rounded focus-visible:outline-2 focus-visible:outline-accent" role="slider" tabIndex={0}
+        aria-label={`Share of people by travel time. ${targetLabel}. Use left and right arrow keys to read each band.`}
+        aria-valuetext={hb ? `${hb.label} minutes: ${hb.pct.toFixed(1)} percent of people, ${hb.cumulative.toFixed(1)} percent cumulative` : "no band selected"}
+        onFocus={() => hover === null && setHover(0)} onBlur={() => setHover(null)}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); setHover((h) => clamp((h ?? 0) + (e.key === "ArrowRight" ? 1 : -1), 0, buckets.length - 1)); }
+        }}>
         <defs>
           <linearGradient id="bar-in" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#6c6a6a" /><stop offset="1" stopColor="#2a2727" /></linearGradient>
           <linearGradient id="bar-out" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#e0474f" /><stop offset="1" stopColor="#521b1a" /></linearGradient>

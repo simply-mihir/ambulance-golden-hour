@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import math
 import threading
 from contextlib import asynccontextmanager
@@ -35,11 +36,12 @@ Mode = Literal["hospital_access", "ambulance_reach"]
 Scenario = Literal["free_flow", "normal", "peak"]
 # "equity_weighted" picks sites from underserved clusters but up-weights people in wards that
 # start with low coverage. It travels in the same field as the candidate strategy.
-Strategy = Literal["underserved_population", "top_population_nodes", "equity_weighted"]
+Strategy = Literal["underserved_population", "top_population_nodes", "equity_weighted", "core_underserved"]
 STRATEGY_NOTES = {
     "underserved_population": "Maximise people newly covered; candidates from the biggest underserved clusters.",
     "top_population_nodes": "Maximise people newly covered; candidates are the most populous underserved nodes.",
     "equity_weighted": "Maximise equity-weighted coverage: people in low-coverage wards count more.",
+    "core_underserved": "Maximise people newly covered, but only site stations inside the core radius (avoids edge-of-map artefacts).",
 }
 MODE_NOTES = {
     "hospital_access": "Estimated road time from each location to its nearest hospital.",
@@ -185,7 +187,8 @@ class CityService:
     ) -> PlacementPlan:
         key = (threshold_min, candidate_strategy, min_candidate_spacing_m, scenario)
         equity = candidate_strategy == "equity_weighted"
-        generation = "underserved_population" if equity else candidate_strategy
+        core = candidate_strategy == "core_underserved"
+        generation = "underserved_population" if (equity or core) else candidate_strategy
         with self._lock:  # concurrent requests wait for one build instead of repeating it
             if key not in self._plans:
                 if len(self._plans) >= 64:
@@ -204,8 +207,25 @@ class CityService:
                     max_candidates=load_config()["optimization"]["max_candidates"],
                     node_multiplier=self._equity_multiplier(threshold_min, scenario) if equity else None,
                     objective="equity" if equity else "population",
+                    candidate_region=self._core_nodes() if core else None,
                 )
         return self._plans[key]
+
+    def _core_population(self) -> dict[int, float]:
+        if not hasattr(self, "_core_pop"):
+            core = self._core_nodes()
+            self._core_pop = {n: p for n, p in self.dataset.node_pop.items() if n in core}
+        return self._core_pop
+
+    def _core_nodes(self) -> set[int]:
+        """Road nodes within optimization.core_radius_m of the city centre."""
+        if not hasattr(self, "_core"):
+            radius = float(load_config()["optimization"]["core_radius_m"])
+            lat0, lon0 = self.dataset.center
+            self._core = {
+                n for n, (la, lo) in self.dataset.graph.nodes.items() if haversine_meters(lat0, lon0, la, lo) <= radius
+            }
+        return self._core
 
     def _equity_multiplier(self, threshold_min: int, scenario: str) -> dict[int, float]:
         """1 + lambda * (1 - baseline ward coverage): people in poorly covered wards weigh more."""
@@ -265,6 +285,8 @@ class CityService:
             "default_threshold_min": load_config()["coverage"]["default_threshold_min"],
             "default_scenario": load_config()["coverage"]["default_scenario"],
             "max_k": load_config()["optimization"]["max_k"],
+            "dispatch_delay_options_min": load_config()["coverage"]["dispatch_delay_options_min"],
+            "core_radius_m": load_config()["optimization"]["core_radius_m"],
             "traffic_scenarios": load_config()["traffic_scenarios"],
             "modes": MODE_NOTES,
             "data_quality": self.dataset.quality,
@@ -314,7 +336,19 @@ class CityService:
                 f"outside the {threshold_min}-minute window — slide k to site new stations"
             )
 
+        # Same measure for people inside the core radius: the study-area edge is under-covered
+        # because hospitals just outside it are not modelled.
+        core_pop = self._core_population()
+        core_stats = compute_population_stats(core_pop, cov, float(threshold_min), scale)
+        core_base = compute_population_stats(core_pop, self.get_coverage([], mode), float(threshold_min), scale)
+
         return {
+            "core": {
+                "radius_km": float(load_config()["optimization"]["core_radius_m"]) / 1000.0,
+                "population": core_stats["population_total"],
+                "covered_pct": core_stats["population_covered_pct"],
+                "baseline_covered_pct": core_base["population_covered_pct"],
+            },
             "city": self.dataset.city_name,
             "data_source": getattr(self.dataset, "data_source", "osmnx"),
             "threshold_min": threshold_min,
@@ -841,10 +875,13 @@ async def lifespan(_: FastAPI):
     cfg = load_config()
     def warm() -> None:
         service.dataset.graph.nearest_node(*cfg["city"]["center"])  # builds the spatial index
-        service.overview_v1(
-            cfg["coverage"]["default_threshold_min"], 3, None,
-            cfg["coverage"]["default_scenario"], "underserved_population", 1000.0,
-        )
+        d_t, d_s = cfg["coverage"]["default_threshold_min"], cfg["coverage"]["default_scenario"]
+        service.overview_v1(d_t, 3, None, d_s, "underserved_population", 1000.0)
+        if cfg["optimization"].get("warm_all", False) and not os.environ.get("GOLDENHOUR_NO_WARM"):
+            # Pre-build the other targets and scenarios so switching a control never waits on a cold plan.
+            combos = [(t, d_s) for t in cfg["coverage"]["thresholds_min"]] + [(d_t, s) for s in cfg["traffic_scenarios"]]
+            for t, s in dict.fromkeys(combos):
+                service.overview_v1(t, 3, None, s, "underserved_population", 1000.0)
 
     threading.Thread(target=warm, daemon=True).start()
     yield

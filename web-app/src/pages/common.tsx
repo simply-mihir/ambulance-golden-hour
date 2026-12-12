@@ -20,6 +20,7 @@ const STRATS: { value: Strategy; label: string; title: string }[] = [
   { value: "underserved_population", label: "Most people", title: "Maximise people newly covered" },
   { value: "equity_weighted", label: "Equity", title: "Favour poorly covered wards" },
   { value: "top_population_nodes", label: "Densest", title: "Most populous gaps first" },
+  { value: "core_underserved", label: "Core", title: "Only site stations inside the core radius" },
 ];
 
 export function Controls({ onExport }: { onExport?: () => void }) {
@@ -35,6 +36,10 @@ export function Controls({ onExport }: { onExport?: () => void }) {
       <Segmented tone="light" size="sm" value={q.candidate_strategy} options={STRATS} onChange={(v) => set({ candidate_strategy: v })} />
       <Segmented tone="light" size="sm" value={q.mode} onChange={(v) => set({ mode: v })}
         options={[{ value: "ambulance_reach", label: "Reach", title: "Time from the nearest ambulance base to each home" }, { value: "hospital_access", label: "Access", title: "Time from each home to the nearest hospital" }]} />
+      <div className="flex items-center gap-1.5" title="Minutes of call handling and crew turnout. Travel budget = target minus delay.">
+        <span className="hidden text-[11px] font-medium uppercase tracking-wider text-ink/50 sm:inline">Dispatch</span>
+        <Segmented tone="light" size="sm" value={q.delay_min} onChange={(v) => set({ delay_min: v })} options={meta.dispatch_delay_options_min.map((d) => ({ value: d, label: `${d}m`, title: `${d} minute dispatch delay` }))} />
+      </div>
       <button onClick={() => { clearCache(); bump(); }} className="press inline-flex items-center gap-1.5 rounded-full bg-ink px-4 py-2 text-xs font-medium text-white hover:bg-accent">
         Refresh <ArrowsClockwise size={14} weight="bold" />
       </button>
