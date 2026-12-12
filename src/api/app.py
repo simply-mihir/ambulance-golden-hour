@@ -742,12 +742,15 @@ class CityService:
 
     def latest_benchmark(self) -> dict[str, Any]:
         """Return the stored summary only; benchmarks are run offline or on explicit request."""
-        if not BENCHMARK_FILE.exists():
+        # A fresh clone has no local run yet; fall back to the reference result shipped in the repo.
+        reference = BENCHMARK_FILE.parents[2] / "data" / "benchmark_reference.json"
+        source = BENCHMARK_FILE if BENCHMARK_FILE.exists() else reference
+        if not source.exists():
             raise APIError(
                 404, "NO_BENCHMARK",
                 "No stored benchmark. Run: python -m scripts.benchmark_algorithms",
             )
-        summary = json.loads(BENCHMARK_FILE.read_text(encoding="utf-8"))
+        summary = json.loads(source.read_text(encoding="utf-8"))
         edges = sum(len(e) for e in self.dataset.graph.adj.values())
         summary["stale"] = (
             summary.get("graph_nodes") != len(self.dataset.graph.nodes)

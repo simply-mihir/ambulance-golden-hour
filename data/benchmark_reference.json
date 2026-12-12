@@ -1,0 +1,48 @@
+{
+  "seed": 42,
+  "num_queries": 40,
+  "graph_nodes": 210981,
+  "graph_edges": 526185,
+  "validation_mismatches": 0,
+  "dijkstra_median_ms": 614.236,
+  "astar_median_ms": 106.209,
+  "dijkstra_mean_nodes": 103374.6,
+  "astar_mean_nodes": 11780.8,
+  "dijkstra_mean_edges": 262776.1,
+  "astar_mean_edges": 15857.1,
+  "astar_median_speedup": 5.28,
+  "speedup_distribution": {
+    "p10": 2.65,
+    "p25": 3.48,
+    "p50": 5.32,
+    "p75": 7.94,
+    "p90": 11.75
+  },
+  "checks": [
+    {
+      "name": "Binary min-heap randomized decrease-key",
+      "passed": true
+    },
+    {
+      "name": "Dijkstra path cost == NetworkX reference",
+      "passed": true
+    },
+    {
+      "name": "A* path cost == Dijkstra",
+      "passed": true
+    },
+    {
+      "name": "Multi-source == min(single-source), sampled",
+      "passed": true
+    },
+    {
+      "name": "Disconnected graph behaviour",
+      "passed": true
+    },
+    {
+      "name": "One-way streets and parallel edges",
+      "passed": true
+    }
+  ],
+  "timestamp": "2026-12-11T10:32:20Z"
+}

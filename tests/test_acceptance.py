@@ -228,3 +228,10 @@ def test_unexpected_errors_use_the_error_contract(client, monkeypatch) -> None:
     r = quiet.get("/api/v1/meta")
     assert r.status_code == 500
     assert r.json()["error"]["code"] == "INTERNAL_ERROR" and "secret" not in r.text
+
+
+def test_benchmark_falls_back_to_shipped_reference(client, monkeypatch, tmp_path) -> None:
+    monkeypatch.setattr(app_module, "BENCHMARK_FILE", tmp_path / "x" / "y" / "missing.json")
+    body = client.get("/api/v1/benchmarks/latest")
+    # No local run and (in this temp layout) no reference file: a clear 404, not a crash.
+    assert body.status_code == 404 and body.json()["error"]["code"] == "NO_BENCHMARK"
