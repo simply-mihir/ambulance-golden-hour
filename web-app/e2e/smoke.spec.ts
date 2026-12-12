@@ -147,3 +147,25 @@ test("route finder returns a path and a clear error outside the network", async 
   const nan = await page.request.post("/api/v1/route", { data: '{"lat": NaN, "lon": 77.5}', headers: { "Content-Type": "application/json" } });
   expect(nan.status()).toBe(422);
 });
+
+test("busy-ambulance control lowers expected coverage and is shareable", async ({ page }) => {
+  test.setTimeout(240_000); // the first busy estimate runs a two-nearest-base search (~30 s cold)
+  await page.goto("/app/#/overview?t=10&d=0&b=30&k=3&m=ambulance_reach&s=peak&c=underserved_population");
+  await expect(page.getByRole("tab", { name: "30%", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText(/If 30% busy:/)).toBeVisible({ timeout: 120_000 });
+  const read = async () => Number((await page.getByText(/If 30% busy:/).innerText()).match(/(\d+\.\d)%/)![1]);
+  const busy = await read();
+  await page.getByRole("tab", { name: "10%", exact: true }).click();
+  await expect(page.getByText(/If 10% busy:/)).toBeVisible();
+  expect(Number((await page.getByText(/If 10% busy:/).innerText()).match(/(\d+\.\d)%/)![1])).toBeGreaterThan(busy);
+  expect(page.url()).toContain("b=10");
+});
+
+test("measured scenario is absent until calibrated; hospitals explain missing capacity", async ({ page }) => {
+  await page.goto("/app/#/hospitals?t=10&d=0&b=0&k=3&m=ambulance_reach&s=peak&c=underserved_population");
+  await expect(page.getByRole("radio", { name: /Measured traffic/ })).toHaveCount(0);
+  await expect(page.getByText(/No bed counts are loaded/)).toBeVisible();
+  const res = await page.request.get("/api/v1/overview?threshold_min=10&scenario=measured");
+  expect(res.status()).toBe(404);
+  expect((await res.json()).error.code).toBe("NO_CALIBRATION");
+});

@@ -174,3 +174,31 @@ def test_candidate_region_restricts_sites_but_not_the_people_counted() -> None:
     )
     pick = plan.select(1).stations[0]
     assert pick.node_id in {20, 21} and pick.ward_name == "South West"
+
+
+def test_two_nearest_gives_a_backup_base_and_busy_model_lowers_coverage() -> None:
+    from src.algorithms.analytics import erlang_b, expected_covered_fraction
+    from src.algorithms.multi_source import two_nearest_dijkstra
+
+    g, node_pop, _ = _build_two_cluster_graph()
+    first, second = two_nearest_dijkstra(g, [0, 12])
+    assert first[1] == 120.0 and second[1] > first[1]          # base 12 is the backup for node 1
+    assert 0 not in second or second[0] >= first[0]
+    limit = 400.0
+    free = expected_covered_fraction(node_pop, first, second, limit, 0.0)
+    busy = expected_covered_fraction(node_pop, first, second, limit, 0.3)
+    assert busy < free
+    assert abs(erlang_b(1, 1.0) - 0.5) < 1e-9 and erlang_b(3, 0.5) < erlang_b(1, 0.5)
+
+
+def test_calibration_recovers_a_known_multiplier() -> None:
+    from src.data.calibration import calibrate
+
+    g, _, _ = _build_two_cluster_graph()
+    trips = [
+        {"origin_lat": "12.97", "origin_lon": "77.59", "dest_lat": "13.052", "dest_lon": "77.652",
+         "observed_seconds": str(1.5 * 2040.0 + i), "hour": "8"}
+        for i in range(6)
+    ]
+    out = calibrate(g, trips)
+    assert abs(out["multiplier"] - 1.5) < 0.01 and out["trips_used"] == 6 and "8" in out["by_hour"]

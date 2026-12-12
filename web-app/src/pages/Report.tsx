@@ -16,7 +16,7 @@ export function Report() {
   const opt = useOptimize();
   const wards = useWards();
   const o = ov.data, p = opt.data, w = wards.data;
-  const scen = `${q.scenario.replace("_", " ")} (x${meta.traffic_scenarios[q.scenario]})`;
+  const scen = `${q.scenario.replace("_", " ")} (x${meta.traffic_scenarios[q.scenario]}${q.scenario === "measured" ? ", calibrated from observed trips" : ", assumed"})`;
   return (
     <>
       <div className="no-print"><PageHead title="Report" lede="A one-page summary of the current view. Print it or save it as a PDF.">
@@ -32,6 +32,7 @@ export function Report() {
             <div>
               <Row k="People inside the window" v={`${o.population_covered_pct.toFixed(1)}% (${lakh(o.population_covered)} lakh)`} />
               <Row k="Without new stations" v={`${o.baseline_covered_pct.toFixed(1)}%`} />
+              {o.availability && o.availability.busy_pct > 0 && <Row k={`Expected, ${o.availability.busy_pct}% of bases busy`} v={`${o.availability.expected_covered_pct.toFixed(1)}% (today ${o.availability.baseline_expected_covered_pct.toFixed(1)}%)`} />}
               <Row k={`Core area (within ${o.core.radius_km.toFixed(0)} km)`} v={`${o.core.baseline_covered_pct.toFixed(1)}% to ${o.core.covered_pct.toFixed(1)}%`} />
               <Row k="People beyond the target" v={`${lakh(o.population_uncovered)} lakh`} />
             </div>
@@ -60,10 +61,10 @@ export function Report() {
         )}
         <h3 className="mt-8 text-lg font-medium">Read these numbers with care</h3>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-black/70">
-          <li>Times are road-network estimates under an assumed congestion multiplier, not measured response times.</li>
+          <li>{q.scenario === "measured" ? "Times are road-network estimates scaled by a multiplier calibrated from observed trips; they are not measured response times." : "Times are road-network estimates under an assumed congestion multiplier, not measured response times."}</li>
           <li>Population is a modelled 2020 estimate (WorldPop, 100 m). Wards and hospitals come from community-edited OpenStreetMap.</li>
           <li>The study-area edge is under-covered because hospitals just outside it are not modelled; sites there mean &quot;needs attention&quot;, not exact locations.</li>
-          <li>No dispatch delay, crew availability, live traffic or hospital capacity is modelled beyond the dispatch-delay setting above.</li>
+          <li>Dispatch delay and the share of time bases are busy are single numbers you set; live traffic, crew rosters and hospital occupancy are not modelled.</li>
         </ul>
         <p className="mt-6 text-xs text-black/40">Generated {new Date().toLocaleDateString("en-IN", { dateStyle: "long" })}. Road data &copy; OpenStreetMap contributors; population WorldPop (CC BY 4.0).</p>
       </article>

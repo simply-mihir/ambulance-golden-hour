@@ -69,6 +69,23 @@ drives the real dashboard in a browser (every page, shareable links, dispatch de
 tooltip escaping, CSV safety); locally add `PW_CHANNEL=chrome PW_PYTHON=/path/to/.venv/bin/python` to use an
 installed Chrome. GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs both on every push.
 
+**Your own data for the three biggest assumptions.** Each is an input, not a guess baked into the code:
+
+- *Measured traffic.* Give it observed trips (GPS traces, taxi or ambulance logs; template in
+  [data/templates/observed_trips_template.csv](data/templates/observed_trips_template.csv)) and run
+  `python -m scripts.calibrate_traffic trips.csv --source "Fleet GPS, Nov 2026"`. It routes every trip on the
+  model graph, takes the median of observed over modelled time, and the API then offers a **Measured** scenario
+  next to free flow, normal and peak (with the spread and trips used). Without observed trips there is no
+  measured scenario; nothing is invented.
+- *Hospital capacity.* Put bed counts and trauma levels in `hospitals.curated_csv`. The Hospitals page then shows
+  people per bed for each catchment, and `hospitals.min_beds` can drop small facilities from the network.
+  This is a load indicator, not live occupancy.
+- *Ambulance availability.* The **Busy** control sets the chance that the nearest base is already out on a call;
+  that call goes to the next-nearest base (a two-nearest-base search, about twice the cost of one). The overview
+  shows expected coverage under that busy share. `erlang_b()` in
+  [src/algorithms/analytics.py](src/algorithms/analytics.py) turns call volume, job length and fleet size into that
+  probability.
+
 **Another city.** `python -m scripts.new_city mysuru "Mysuru" 12.2958 76.6394 --radius-km 12` writes
 `config/cities/mysuru.toml` and prints the commands that build its data; point `GOLDENHOUR_CONFIG` at it.
 A curated hospital list (with beds and trauma level, shown in the Hospitals page) goes in

@@ -36,6 +36,8 @@ curated_csv = ""
 # Only OSM facilities tagged emergency=yes count (many amenity=hospital entries are clinics).
 osm_require_emergency_yes = true
 max_snap_distance_m = 1000
+# Hospitals with a known bed count below this are not used as destinations or bases (0 = off).
+min_beds = 0
 
 [population]
 # CSV columns: ward_id,name,zone,lat,lon,population. Empty = built-in ward estimates.

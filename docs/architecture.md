@@ -49,8 +49,10 @@ do not change between scenarios. They are assumptions, not measured traffic.
 
 ## Limitations
 
-- Times are estimated road travel times, not ambulance response times. No dispatch delay, vehicle availability,
-  live traffic or hospital capacity is modelled.
+- Times are estimated road travel times, not ambulance response times. Dispatch delay, the share of time bases are
+  busy, and a calibrated traffic multiplier are inputs you supply; live traffic and crew rosters are not modelled.
+  The busy model treats bases independently and sends a call to the next-nearest base; it does not simulate queues.
+- Hospital capacity enters only as people per bed (from a curated list) and an optional minimum-bed filter; it is not occupancy.
 - Population is WorldPop 2020 modelled estimates (100 m, building-constrained), not a census count.
 - Wards are OSM polygons and may differ from official boundaries; about 2.4% of people lie outside every polygon.
 - Hospitals come from the community-maintained OSM `emergency=yes` tag ([sensitivity.md](sensitivity.md)).

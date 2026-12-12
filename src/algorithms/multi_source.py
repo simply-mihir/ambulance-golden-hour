@@ -63,6 +63,44 @@ def multi_source_dijkstra(
     return MultiSourceResult(dist=dist, nearest_source=nearest_source, parent=parent)
 
 
+def two_nearest_dijkstra(
+    graph: RoadGraph,
+    sources: list[int],
+    reverse: bool = False,
+    max_time_seconds: float | None = None,
+) -> tuple[dict[int, float], dict[int, float]]:
+    """Travel time from each node to its nearest and to its second-nearest *distinct* source.
+
+    Each node is settled at most twice, once per source, so this costs about twice a single
+    multi-source search. The second-nearest time is what a call gets when the nearest base's
+    ambulances are all busy.
+    """
+    labels: dict[int, list[tuple[float, int]]] = {}
+    pq: MinHeap[tuple[int, int]] = MinHeap()
+    for src in dict.fromkeys(sources):
+        if src in graph.nodes:
+            pq.push(0.0, (src, src))
+
+    while pq:
+        d, (u, src) = pq.pop_min()
+        lab = labels.setdefault(u, [])
+        if len(lab) >= 2 or any(x[1] == src for x in lab):
+            continue
+        lab.append((d, src))
+        for v, weight, _ in graph.neighbors(u, reverse=reverse):
+            nd = d + weight
+            if max_time_seconds is not None and nd > max_time_seconds:
+                continue
+            vl = labels.get(v)
+            if vl and (len(vl) >= 2 or any(x[1] == src for x in vl)):
+                continue
+            pq.push(nd, (v, src))
+
+    first = {n: lab[0][0] for n, lab in labels.items() if lab}
+    second = {n: lab[1][0] for n, lab in labels.items() if len(lab) > 1}
+    return first, second
+
+
 def reconstruct_path(result: MultiSourceResult, target: int) -> list[int]:
     """Reconstruct shortest path from the nearest source to target."""
     if target not in result.dist:

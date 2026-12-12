@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 export type Mode = "ambulance_reach" | "hospital_access";
-export type Scenario = "free_flow" | "normal" | "peak";
+export type Scenario = "free_flow" | "normal" | "peak" | "measured";
 export type Strategy = "underserved_population" | "equity_weighted" | "top_population_nodes" | "core_underserved";
 
 export interface Query {
@@ -10,6 +10,8 @@ export interface Query {
   /** Golden-hour target and call-handling delay chosen by the user. */
   target_min: number;
   delay_min: number;
+  /** Share of the time each ambulance base is busy (0-50), for the availability estimate. */
+  busy_pct: number;
   k: number;
   mode: Mode;
   scenario: Scenario;
@@ -24,12 +26,16 @@ export interface Meta {
   default_scenario: Scenario;
   max_k: number;
   dispatch_delay_options_min: number[];
+  busy_options_pct: number[];
+  capacity_known: boolean;
+  traffic_calibration: { multiplier: number; p25: number; p75: number; trips_used: number; source: string } | null;
   core_radius_m: number;
   traffic_scenarios: Record<Scenario, number>;
   data_quality: Record<string, unknown> & { population_represented: number; population_not_in_network?: number };
   graph_stats: { nodes: number; edges: number; hospitals: number; wards: number };
 }
 export interface Overview {
+  availability: { busy_pct: number; expected_covered_pct: number; baseline_expected_covered_pct: number; note: string } | null;
   core: { radius_km: number; population: number; covered_pct: number; baseline_covered_pct: number };
   mode_note: string;
   population_total: number;
@@ -60,7 +66,7 @@ export interface Ward {
 export interface HospitalRow {
   id: string; name: string; lat: number; lon: number; catchment_population: number; within_target_population: number;
   median_access_min: number; p90_access_min: number; wards_served: number; emergency_department: string | null;
-  beds?: string | null; trauma_level?: string | null;
+  beds?: number | null; trauma_level?: string | null; people_per_bed?: number | null;
 }
 export interface EquityBlock {
   wards_considered: number; worst_ward: string; worst_ward_coverage_pct: number; p10_ward_coverage_pct: number;
@@ -136,6 +142,6 @@ export function useAsync<T>(load: () => Promise<T>, deps: unknown[], refreshKey 
 }
 
 export const qs = (q: Query) => ({
-  threshold_min: q.threshold_min, k: q.k, mode: q.mode, scenario: q.scenario, candidate_strategy: q.candidate_strategy,
+  threshold_min: q.threshold_min, k: q.k, mode: q.mode, scenario: q.scenario, candidate_strategy: q.candidate_strategy, busy_pct: q.busy_pct,
 });
 export function clearCache(): void { cache.clear(); }

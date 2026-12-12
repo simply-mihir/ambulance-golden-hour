@@ -239,3 +239,38 @@ def compute_hospital_catchments(
         )
     results.sort(key=lambda r: r["catchment_population"], reverse=True)
     return results
+
+
+def erlang_b(units: int, offered_load: float) -> float:
+    """Probability that all `units` ambulances at a base are busy (Erlang-B loss formula).
+
+    offered_load = calls per hour x average job hours (an input you must measure).
+    """
+    if units <= 0:
+        return 1.0
+    b = 1.0
+    for c in range(1, units + 1):
+        b = offered_load * b / (c + offered_load * b)
+    return b
+
+
+def expected_covered_fraction(
+    node_pop: dict[int, float],
+    first: dict[int, float],
+    second: dict[int, float],
+    limit_seconds: float,
+    busy: float,
+) -> float:
+    """Population share reached in time when a base is busy with probability `busy`.
+
+    A person is served by their nearest base if it is free, otherwise by the next-nearest one.
+    """
+    total = sum(node_pop.values())
+    if total <= 0:
+        return 0.0
+    got = 0.0
+    for n, pop in node_pop.items():
+        free = 1.0 if first.get(n, float("inf")) <= limit_seconds else 0.0
+        backup = 1.0 if second.get(n, float("inf")) <= limit_seconds else 0.0
+        got += pop * ((1.0 - busy) * free + busy * backup)
+    return got / total

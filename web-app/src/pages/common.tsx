@@ -40,6 +40,10 @@ export function Controls({ onExport }: { onExport?: () => void }) {
         <span className="hidden text-[11px] font-medium uppercase tracking-wider text-ink/50 sm:inline">Dispatch</span>
         <Segmented tone="light" size="sm" value={q.delay_min} onChange={(v) => set({ delay_min: v })} options={meta.dispatch_delay_options_min.map((d) => ({ value: d, label: `${d}m`, title: `${d} minute dispatch delay` }))} />
       </div>
+      <div className="flex items-center gap-1.5" title="Chance that the nearest ambulance base is already out on another call. A call then goes to the next-nearest base.">
+        <span className="hidden text-[11px] font-medium uppercase tracking-wider text-ink/50 sm:inline">Busy</span>
+        <Segmented tone="light" size="sm" value={q.busy_pct} onChange={(v) => set({ busy_pct: v })} options={meta.busy_options_pct.map((b) => ({ value: b, label: `${b}%`, title: `${b}% of the time each base is busy` }))} />
+      </div>
       <button onClick={() => { clearCache(); bump(); }} className="press inline-flex items-center gap-1.5 rounded-full bg-ink px-4 py-2 text-xs font-medium text-white hover:bg-accent">
         Refresh <ArrowsClockwise size={14} weight="bold" />
       </button>

@@ -72,18 +72,21 @@ and the benchmark, which report zero cost mismatches.
   an assumed 1.35x, and the sensitivity study shows what 0.85x to 2.0x does.
 - Population is a modelled 2020 estimate, not a census. Wards and hospitals are community-edited OSM data;
   about 2.4% of people lie outside every ward polygon.
-- Hospital capacity (beds, staff) is not modelled; catchment is not capacity. A curated hospital list with beds
-  and trauma level can be supplied and is shown, but it does not change the coverage maths.
+- Hospital capacity: with a curated list the Hospitals page shows people per bed and a minimum-bed filter can drop small
+  facilities, but this is a load indicator, not live occupancy. The repository ships no bed counts, so it is empty by default.
 - The optimality certificate is relative to the 250 candidate sites, not every road node. Exact site locations are
   fragile across scenarios (the same site is re-chosen in 28 to 48% of scenarios), but the coverage gain is not
   (90% of the best gain is kept on average).
 - Proposed stations are ambulance bases, so they do not change *hospital access*.
-- Dispatch delay is one number of minutes, not a distribution; crew availability and simultaneous calls are not modelled.
+- Dispatch delay and the busy share are single numbers you set, not distributions. Ambulance availability is modelled as
+  "nearest base busy, so use the next-nearest" with independent bases; queues and simultaneous calls are not simulated.
+- Peak traffic is an assumed multiplier until observed trips are supplied: `scripts/calibrate_traffic.py` then adds a
+  measured scenario. No observed trips ship with the repository.
 
 ## 6. What a real deployment would add
 
-Measured speeds from ambulance GPS traces, a hospital list with capacity and specialities, a queueing model for
-simultaneous calls, and a validation against historical response times.
+Observed trips (to calibrate the measured scenario), a hospital list with beds and specialities, call-volume data to set
+the busy share (via Erlang-B), and a validation against historical response times. The model already accepts all three.
 
 ## 7. Reproducing it
 

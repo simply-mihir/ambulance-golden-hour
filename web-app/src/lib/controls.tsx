@@ -5,7 +5,7 @@ export type Page = "overview" | "siting" | "wards" | "hospitals" | "algorithms" 
 export interface Focus { lat: number; lon: number; label: string }
 export type Theme = "light" | "dark";
 
-type State = { target_min: number; delay_min: number; k: number; mode: Mode; scenario: Scenario; candidate_strategy: Strategy };
+type State = { target_min: number; delay_min: number; busy_pct: number; k: number; mode: Mode; scenario: Scenario; candidate_strategy: Strategy };
 interface Ctx {
   meta: Meta;
   q: Query;
@@ -23,7 +23,7 @@ const C = createContext<Ctx | null>(null);
 
 const PAGES: Page[] = ["overview", "siting", "wards", "hospitals", "algorithms", "report", "assumptions"];
 const MODES: Mode[] = ["ambulance_reach", "hospital_access"];
-const SCENARIOS: Scenario[] = ["free_flow", "normal", "peak"];
+const SCENARIOS: Scenario[] = ["free_flow", "normal", "peak", "measured"];
 const STRATS: Strategy[] = ["underserved_population", "equity_weighted", "top_population_nodes", "core_underserved"];
 
 /** Restore state from a shared link such as #/siting?t=10&k=3&s=peak. Unknown values are ignored. */
@@ -37,15 +37,16 @@ export function parseHash(hash: string, meta: Meta): { page: Page; state: State 
     state: {
       target_min: num("t", meta.thresholds_min, meta.default_threshold_min),
       delay_min: num("d", meta.dispatch_delay_options_min, 0),
+      busy_pct: num("b", meta.busy_options_pct, 0),
       k: num("k", Array.from({ length: meta.max_k + 1 }, (_, i) => i), 3),
       mode: pick("m", MODES, "ambulance_reach"),
-      scenario: pick("s", SCENARIOS, meta.default_scenario),
+      scenario: pick("s", SCENARIOS.filter((s) => s in meta.traffic_scenarios), meta.default_scenario),
       candidate_strategy: pick("c", STRATS, "underserved_population"),
     },
   };
 }
 export function toHash(page: Page, st: State): string {
-  const p = new URLSearchParams({ t: String(st.target_min), d: String(st.delay_min), k: String(st.k), m: st.mode, s: st.scenario, c: st.candidate_strategy });
+  const p = new URLSearchParams({ t: String(st.target_min), d: String(st.delay_min), b: String(st.busy_pct), k: String(st.k), m: st.mode, s: st.scenario, c: st.candidate_strategy });
   return `#/${page}?${p}`;
 }
 

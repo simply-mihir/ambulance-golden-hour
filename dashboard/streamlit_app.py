@@ -61,11 +61,14 @@ with st.sidebar:
     delay = st.select_slider("Dispatch delay (minutes)", meta["dispatch_delay_options_min"], value=0,
                              help="Call handling and crew turnout. Travel budget = target minus delay.")
     threshold = max(1, target - delay)
-    scen_names = {"free_flow": "Free flow", "normal": "Normal", "peak": "Peak"}
+    scen_names = {"free_flow": "Free flow", "normal": "Normal", "peak": "Peak", "measured": "Measured (calibrated)"}
+    scen_names = {k: v for k, v in scen_names.items() if k in meta["traffic_scenarios"]}
     scenario = st.radio(
         "Traffic scenario", list(scen_names), index=list(scen_names).index(meta["default_scenario"]),
         format_func=lambda s: f"{scen_names[s]}  (x{meta['traffic_scenarios'][s]})", horizontal=False,
     )
+    busy = st.select_slider("Bases busy (share of the time)", meta["busy_options_pct"], value=0, format_func=lambda b: f"{b}%",
+                            help="Chance the nearest base is already out on a call; the call then goes to the next-nearest base.")
     k = st.slider("New stations to add", 0, meta["max_k"], 3)
     strategy = st.selectbox("Siting objective", list(STRATEGIES), format_func=STRATEGIES.get)
     mode = st.selectbox("Travel question", list(MODES), format_func=MODES.get)
@@ -74,7 +77,7 @@ with st.sidebar:
                "not measured response times. See Assumptions.")
 
 args = dict(threshold_min=threshold, k=k, mode=mode, scenario=scenario,
-            candidate_strategy=strategy, min_candidate_spacing_m=SPACING)
+            candidate_strategy=strategy, min_candidate_spacing_m=SPACING, busy_pct=busy)
 
 
 @st.cache_data(show_spinner=False)
@@ -138,6 +141,8 @@ def page_overview() -> None:
     st.markdown(T.kpi_row([
         T.kpi("Population inside window", f"{o['population_covered_pct']:.1f}%",
               f'<span class="up">+{gain:.1f} pp</span> vs today ({o["baseline_covered_pct"]:.1f}%)' if k else "Current network", "accent"),
+        *([T.kpi("Expected with %d%% bases busy" % o["availability"]["busy_pct"], f"{o['availability']['expected_covered_pct']:.1f}%",
+                 f"today {o['availability']['baseline_expected_covered_pct']:.1f}%")] if o.get("availability") and o["availability"]["busy_pct"] else []),
         T.kpi("Core area (within %d km)" % o["core"]["radius_km"], f"{o['core']['covered_pct']:.1f}%",
               "edge ring excluded: hospitals just outside the map are not modelled"),
         T.kpi("People covered", f"{o['population_covered'] / 1e5:.1f} lakh", f"of {o['population_total'] / 1e5:.1f} lakh represented"),
@@ -297,8 +302,10 @@ def page_wards() -> None:
 
 def page_hospitals() -> None:
     header("Hospitals", "Which hospitals anchor the network?",
-           "Each person is assigned to the hospital with the fastest road route to them. Catchment is not capacity: no bed or occupancy data is used.")
-    rows = pd.DataFrame(svc.hospitals(threshold, scenario)["hospitals"])
+           "Each person is assigned to the hospital with the fastest road route to them. Catchment is not capacity unless bed counts are supplied.")
+    res = svc.hospitals(threshold, scenario)
+    st.caption(res["note"])
+    rows = pd.DataFrame(res["hospitals"])
     rows["within_pct"] = (100 * rows["within_target_population"] / rows["catchment_population"].clip(lower=1)).round(1)
     top = rows.sort_values("catchment_population", ascending=False).head(15).iloc[::-1]
     fig = px.bar(top, x="catchment_population", y="name", orientation="h", color="within_pct",
@@ -306,8 +313,10 @@ def page_hospitals() -> None:
     fig.update_layout(height=520, xaxis_title="People whose nearest hospital this is", yaxis_title="",
                       coloraxis_colorbar=dict(title=f"% within<br>{threshold} min", thickness=10))
     st.plotly_chart(fig, width="stretch")
-    st.dataframe(rows[["name", "catchment_population", "within_pct", "median_access_min", "p90_access_min", "wards_served", "emergency_department"]]
-                 .rename(columns={"name": "Hospital", "catchment_population": "Catchment", "within_pct": f"% within {threshold} min",
+    cols = ["name", "catchment_population", "within_pct", "median_access_min", "p90_access_min", "wards_served", "emergency_department"]
+    if res["capacity_known"]:
+        cols += ["beds", "people_per_bed"]
+    st.dataframe(rows[cols].rename(columns={"beds": "Beds", "people_per_bed": "People per bed","name": "Hospital", "catchment_population": "Catchment", "within_pct": f"% within {threshold} min",
                                   "median_access_min": "Median min", "p90_access_min": "p90 min", "wards_served": "Wards", "emergency_department": "ED tag"}),
                  hide_index=True, width="stretch")
 

@@ -18,22 +18,24 @@ from pydantic import BaseModel, Field
 
 from scripts.benchmark_algorithms import BENCHMARK_FILE, run_benchmark
 from src.algorithms.analytics import (
+    expected_covered_fraction,
     compute_hospital_catchments,
     compute_population_stats,
     compute_ward_metrics,
     travel_time_band,
 )
 from src.algorithms.graph import haversine_meters
-from src.algorithms.multi_source import MultiSourceResult, multi_source_dijkstra
+from src.algorithms.multi_source import MultiSourceResult, multi_source_dijkstra, two_nearest_dijkstra
 from src.algorithms.shortest_path import astar, dijkstra
 from src.algorithms.station_placement import PlacementPlan, coverage_value, greedy_max_coverage
-from src.config import load_config
+from src.config import ROOT, load_config
+from src.data.calibration import load_measured
 from src.data.city_loader import CityDataset, load_bengaluru_dataset
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 
 Mode = Literal["hospital_access", "ambulance_reach"]
-Scenario = Literal["free_flow", "normal", "peak"]
+Scenario = Literal["free_flow", "normal", "peak", "measured"]
 # "equity_weighted" picks sites from underserved clusters but up-weights people in wards that
 # start with low coverage. It travels in the same field as the candidate strategy.
 Strategy = Literal["underserved_population", "top_population_nodes", "equity_weighted", "core_underserved"]
@@ -57,8 +59,32 @@ def _resolve_mode(mode: Mode | None, k: int) -> Mode:
     return mode or ("ambulance_reach" if k > 0 else "hospital_access")
 
 
+def _scenarios() -> dict[str, float]:
+    """Configured scenarios plus a 'measured' one when observed trips have been calibrated."""
+    out = {k: float(v) for k, v in load_config()["traffic_scenarios"].items()}
+    measured = load_measured(ROOT)
+    if measured:
+        out["measured"] = float(measured["multiplier"])
+    return out
+
+
 def _time_scale(scenario: str) -> float:
-    return float(load_config()["traffic_scenarios"][scenario])
+    scales = _scenarios()
+    if scenario not in scales:
+        raise APIError(
+            404, "NO_CALIBRATION",
+            "No measured traffic yet. Run: python -m scripts.calibrate_traffic your_trips.csv",
+        )
+    return scales[scenario]
+
+
+def _beds(h: Any) -> int | None:
+    """Bed count from the curated hospital list, or None when unknown."""
+    try:
+        n = int(float(str(h.beds).strip()))
+    except (TypeError, ValueError):
+        return None
+    return n if n > 0 else None
 
 
 class APIError(Exception):
@@ -157,6 +183,11 @@ class CityService:
 
     def __init__(self, dataset: CityDataset | None = None) -> None:
         self.dataset = dataset or load_bengaluru_dataset()
+        # Optional capacity filter: hospitals with a known bed count below the minimum are not
+        # treated as emergency destinations or ambulance bases. Unknown counts are kept.
+        min_beds = int(load_config()["hospitals"].get("min_beds", 0))
+        if min_beds > 0:
+            self.dataset.hospitals = [h for h in self.dataset.hospitals if (_beds(h) or min_beds) >= min_beds]
         self.hospital_nodes = [h.node_id for h in self.dataset.hospitals]
         self.hospital_by_node = {h.node_id: h for h in self.dataset.hospitals}
         self.node_ward_name = {nid: w.name for nid, w in self.dataset.node_ward.items()}
@@ -210,6 +241,14 @@ class CityService:
                     candidate_region=self._core_nodes() if core else None,
                 )
         return self._plans[key]
+
+    def _two_nearest(self, extra: tuple[int, ...]) -> tuple[dict[int, float], dict[int, float]]:
+        cache = self.__dict__.setdefault("_two_cache", {})
+        if extra not in cache:
+            if len(cache) >= 16:
+                cache.pop(next(iter(cache)))
+            cache[extra] = two_nearest_dijkstra(self.dataset.graph, self.hospital_nodes + list(extra))
+        return cache[extra]
 
     def _core_population(self) -> dict[int, float]:
         if not hasattr(self, "_core_pop"):
@@ -287,7 +326,10 @@ class CityService:
             "max_k": load_config()["optimization"]["max_k"],
             "dispatch_delay_options_min": load_config()["coverage"]["dispatch_delay_options_min"],
             "core_radius_m": load_config()["optimization"]["core_radius_m"],
-            "traffic_scenarios": load_config()["traffic_scenarios"],
+            "traffic_scenarios": _scenarios(),
+            "traffic_calibration": load_measured(ROOT),
+            "capacity_known": any(_beds(h) is not None for h in self.dataset.hospitals),
+            "busy_options_pct": [0, 10, 20, 30],
             "modes": MODE_NOTES,
             "data_quality": self.dataset.quality,
             "graph_stats": {
@@ -307,6 +349,7 @@ class CityService:
         scenario: str = "normal",
         candidate_strategy: str = "underserved_population",
         min_candidate_spacing_m: float = 1000.0,
+        busy_pct: int = 0,
     ) -> dict[str, Any]:
         plan, k_clamped, mode, cov = self._select(
             threshold_min, k, mode, scenario, candidate_strategy, min_candidate_spacing_m
@@ -342,7 +385,30 @@ class CityService:
         core_stats = compute_population_stats(core_pop, cov, float(threshold_min), scale)
         core_base = compute_population_stats(core_pop, self.get_coverage([], mode), float(threshold_min), scale)
 
+        availability = None
+        if mode == "ambulance_reach":
+            limit = threshold_min * 60.0 / scale
+            q = max(0, min(50, busy_pct)) / 100.0
+            if q == 0.0:
+                # Nothing is ever busy, so this is plain coverage: skip the slower two-nearest search.
+                exp_after, exp_before = stats["population_covered_pct"], base_stats["population_covered_pct"]
+            else:
+                f1, s1 = self._two_nearest(())
+                f2, s2 = self._two_nearest(tuple(x.node_id for x in active))
+                exp_after = round(expected_covered_fraction(self.dataset.node_pop, f2, s2, limit, q) * 100, 2)
+                exp_before = round(expected_covered_fraction(self.dataset.node_pop, f1, s1, limit, q) * 100, 2)
+            availability = {
+                "busy_pct": round(q * 100),
+                "expected_covered_pct": exp_after,
+                "baseline_expected_covered_pct": exp_before,
+                "note": (
+                    "Each base is busy with the given probability; a call then goes to the next-nearest base. "
+                    "Set from your own call-volume data (Erlang-B helper: src/algorithms/analytics.erlang_b)."
+                ),
+            }
+
         return {
+            "availability": availability,
             "core": {
                 "radius_km": float(load_config()["optimization"]["core_radius_m"]) / 1000.0,
                 "population": core_stats["population_total"],
@@ -480,11 +546,25 @@ class CityService:
         rows = compute_hospital_catchments(
             self.dataset, self.access_coverage, float(threshold_min), _time_scale(scenario)
         )
+        by_id = {h.id: h for h in self.dataset.hospitals}
+        known = False
+        for r in rows:
+            h = by_id.get(r["id"])
+            beds = _beds(h) if h else None
+            known = known or beds is not None
+            r["beds"] = beds
+            r["trauma_level"] = getattr(h, "trauma_level", None) if h else None
+            # People whose nearest hospital this is, per bed. A load indicator, not occupancy.
+            r["people_per_bed"] = round(r["catchment_population"] / beds) if beds and r.get("catchment_population") else None
         return {
             "threshold_min": threshold_min,
+            "capacity_known": known,
             "note": (
-                "Catchment represents population whose fastest road route leads to each hospital. "
-                "Do not infer hospital capacity or overload without bed/ED occupancy data."
+                "People per bed compares catchment with beds from the curated hospital list; it is a load indicator, "
+                "not live occupancy."
+                if known else
+                "Catchment represents population whose fastest road route leads to each hospital. No bed counts "
+                "are loaded, so capacity and overload cannot be assessed: supply hospitals.curated_csv with a beds column."
             ),
             "hospitals": rows,
         }
@@ -879,7 +959,7 @@ async def lifespan(_: FastAPI):
         service.overview_v1(d_t, 3, None, d_s, "underserved_population", 1000.0)
         if cfg["optimization"].get("warm_all", False) and not os.environ.get("GOLDENHOUR_NO_WARM"):
             # Pre-build the other targets and scenarios so switching a control never waits on a cold plan.
-            combos = [(t, d_s) for t in cfg["coverage"]["thresholds_min"]] + [(d_t, s) for s in cfg["traffic_scenarios"]]
+            combos = [(t, d_s) for t in cfg["coverage"]["thresholds_min"]] + [(d_t, s) for s in _scenarios()]
             for t, s in dict.fromkeys(combos):
                 service.overview_v1(t, 3, None, s, "underserved_population", 1000.0)
 
@@ -968,9 +1048,10 @@ def v1_overview(
     scenario: Scenario = "normal",
     candidate_strategy: Strategy = "underserved_population",
     min_candidate_spacing_m: float = Query(1000.0, ge=0, le=10000),
+    busy_pct: int = Query(0, ge=0, le=50),
 ) -> dict[str, Any]:
     return get_service().overview_v1(
-        threshold_min, k, mode, scenario, candidate_strategy, min_candidate_spacing_m
+        threshold_min, k, mode, scenario, candidate_strategy, min_candidate_spacing_m, busy_pct
     )
 
 

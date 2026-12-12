@@ -248,3 +248,22 @@ def test_core_strategy_and_dispatch_options_are_exposed(client) -> None:
     assert meta["dispatch_delay_options_min"] == [0, 1, 2, 3] and meta["core_radius_m"] > 0
     r = client.post("/api/v1/optimize", json={"threshold_min": 10, "k": 1, "candidate_strategy": "core_underserved"})
     assert r.status_code == 200 and "core radius" in r.json()["strategy_note"]
+
+
+def test_busy_ambulances_lower_expected_coverage_and_capacity_is_reported(client) -> None:
+    free = client.get("/api/v1/overview", params={"threshold_min": 10, "k": 1, "mode": "ambulance_reach"}).json()
+    busy = client.get("/api/v1/overview", params={"threshold_min": 10, "k": 1, "mode": "ambulance_reach", "busy_pct": 30}).json()
+    assert free["availability"]["busy_pct"] == 0 and busy["availability"]["busy_pct"] == 30
+    assert busy["availability"]["expected_covered_pct"] <= free["availability"]["expected_covered_pct"]
+    assert client.get("/api/v1/overview", params={"threshold_min": 10, "busy_pct": 90}).status_code == 422
+    meta = client.get("/api/v1/meta").json()
+    assert "capacity_known" in meta and meta["busy_options_pct"][0] == 0
+    h = client.get("/api/v1/hospitals", params={"threshold_min": 10}).json()
+    assert "capacity_known" in h and "people_per_bed" in h["hospitals"][0]
+
+
+def test_measured_scenario_needs_calibration(client) -> None:
+    r = client.get("/api/v1/overview", params={"threshold_min": 10, "scenario": "measured"})
+    assert r.status_code in (200, 404)
+    if r.status_code == 404:
+        assert r.json()["error"]["code"] == "NO_CALIBRATION"

@@ -21,6 +21,7 @@ const SCEN: { id: Scenario; Icon: typeof Gauge; label: string }[] = [
   { id: "free_flow", Icon: Lightning, label: "Free flow" },
   { id: "normal", Icon: Equals, label: "Normal traffic" },
   { id: "peak", Icon: Car, label: "Peak traffic" },
+  { id: "measured", Icon: Gauge, label: "Measured traffic (calibrated from observed trips)" },
 ];
 
 function Logo({ className = "" }: { className?: string }) {
@@ -102,7 +103,7 @@ export function Shell({ children }: { children: ReactNode }) {
           </nav>
           <div className="ml-auto flex items-center gap-2">
             <div className="flex items-center gap-0.5 rounded-full bg-ink/5 p-1 ring-1 ring-ink/10" role="radiogroup" aria-label="Traffic scenario">
-              {SCEN.map(({ id, Icon, label }) => (
+              {SCEN.filter(({ id }) => id in meta.traffic_scenarios).map(({ id, Icon, label }) => (
                 <button key={id} role="radio" aria-checked={q.scenario === id} title={`${label} (x${meta.traffic_scenarios[id]})`} onClick={() => set({ scenario: id })}
                   className={`press relative grid size-8 place-items-center rounded-full ${q.scenario === id ? "text-white" : "text-ink/60 hover:text-ink"}`}>
                   {q.scenario === id && <motion.span layoutId="scen-pill" transition={spring} className="absolute inset-0 rounded-full bg-ink" />}

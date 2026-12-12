@@ -80,6 +80,7 @@ function ReachCard() {
         <span className="num text-xs text-white/60">p90 min</span>
       </div>
       {o && <p className="mt-1 text-[11px] leading-tight text-white/55" title="The study-area edge is under-covered because hospitals just outside it are not modelled.">Within {o.core.radius_km.toFixed(0)} km of centre: <span className="num text-white/80">{o.core.covered_pct.toFixed(1)}%</span></p>}
+      {o?.availability && o.availability.busy_pct > 0 && <p className="mt-0.5 text-[11px] leading-tight text-white/55" title={o.availability.note}>If {o.availability.busy_pct}% busy: <span className="num text-white/80">{o.availability.expected_covered_pct.toFixed(1)}%</span> covered</p>}
       <div className="mt-2">
         {o && nearest ? <Sparkline points={o.cdf.map((p) => ({ x: p.minutes, y: p.pct }))} yDomain={[0, 100]} activeX={nearest.minutes} format={(p) => `${p.x} min: ${p.y.toFixed(1)}% reached`} /> : <Skeleton className="h-16" />}
       </div>
