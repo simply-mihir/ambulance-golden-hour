@@ -197,3 +197,20 @@ Dijkstra and NetworkX.
 See [docs/case_study.md](docs/case_study.md) for the case-study write-up (problem, method, results,
 limitations), [docs/architecture.md](docs/architecture.md) for the model, complexity and
 limitations, and [docs/demo_script.md](docs/demo_script.md) for the walkthrough.
+
+## Project status and known limits
+
+The project is complete as a planning tool. What it does not claim, and what would need outside input:
+
+- **Capability is evidence-graded, not certified.** 21 hospitals are confirmed from their own websites (sources in
+  [data/capability/curated.csv](data/capability/curated.csv)); 12 have no usable official source and every dashboard flags
+  them "not verified, call before travelling". Reviews and forums were tried and added nothing usable. Phone calls to those
+  hospitals are the only way to close the gap.
+- **No live status.** Beds, specialists on duty and ambulance availability are not modelled; travel time is a road
+  estimate under a chosen traffic scenario, not a dispatch time.
+- **Clinical definitions are simplified** (for example "stroke" means a neurology service is listed) and should be reviewed
+  by a clinician before any operational use.
+- **The original HTML dashboard** has no capability page; the React and Streamlit dashboards do.
+- **Free hosting.** Render's free instance is pinged every 10 minutes by an external cron job so it stays awake, and
+  Streamlit Cloud every 3 hours (best effort; a hibernated Streamlit app wakes with one click). After changing code under
+  `src/`, redeploy Render manually and reboot the Streamlit app, which keeps old modules in memory.
