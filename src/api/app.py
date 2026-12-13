@@ -30,12 +30,17 @@ from src.algorithms.shortest_path import astar, dijkstra
 from src.algorithms.station_placement import PlacementPlan, coverage_value, greedy_max_coverage
 from src.config import ROOT, load_config
 from src.data.calibration import load_measured
+from src.data.capability import (
+    CAPABILITY_LABELS, EMERGENCIES, EVIDENCE, NON_EMERGENCY, Profile, build_profiles,
+)
 from src.data.city_loader import CityDataset, load_bengaluru_dataset
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 
 Mode = Literal["hospital_access", "ambulance_reach"]
 Scenario = Literal["free_flow", "normal", "peak", "measured"]
+Emergency = Literal["general", "trauma", "cardiac", "stroke", "obstetric", "paediatric"]
+EvidenceLevel = Literal["confirmed", "tagged", "name", "probable"]
 # "equity_weighted" picks sites from underserved clusters but up-weights people in wards that
 # start with low coverage. It travels in the same field as the candidate strategy.
 Strategy = Literal["underserved_population", "top_population_nodes", "equity_weighted", "core_underserved"]
@@ -185,6 +190,17 @@ class CityService:
         self.dataset = dataset or load_bengaluru_dataset()
         # Optional capacity filter: hospitals with a known bed count below the minimum are not
         # treated as emergency destinations or ambulance bases. Unknown counts are kept.
+        cap_cfg = load_config()["capability"]
+        curated = cap_cfg.get("curated_csv") or ""
+        self.profiles: dict[str, Profile] = build_profiles(
+            self.dataset.hospitals, ROOT / cap_cfg["osm_tags_csv"] if cap_cfg.get("osm_tags_csv") else None,
+            ROOT / curated if curated else None,
+        )
+        self.excluded_facilities: list[Any] = []
+        if cap_cfg.get("exclude_non_emergency", True):
+            # Labs, dental, eye and similar clinics cannot receive an emergency patient: not ambulance bases or destinations.
+            self.excluded_facilities = [h for h in self.dataset.hospitals if self.profiles[h.id].facility_class in NON_EMERGENCY]
+            self.dataset.hospitals = [h for h in self.dataset.hospitals if self.profiles[h.id].facility_class not in NON_EMERGENCY]
         min_beds = int(load_config()["hospitals"].get("min_beds", 0))
         if min_beds > 0:
             self.dataset.hospitals = [h for h in self.dataset.hospitals if (_beds(h) or min_beds) >= min_beds]
@@ -242,13 +258,42 @@ class CityService:
                 )
         return self._plans[key]
 
-    def _two_nearest(self, extra: tuple[int, ...]) -> tuple[dict[int, float], dict[int, float]]:
+    def _two_nearest(self, extra: tuple[int, ...], limit_seconds: float) -> tuple[dict[int, float], dict[int, float]]:
+        """Nearest and second-nearest base times, searched only out to the travel limit.
+
+        Coverage only asks "within the limit?", so stopping there is exact. The hospital-only
+        search is the slow part and is cached per limit (and warmed at startup). New stations are
+        merged in afterwards: each station's own bounded reach ball is small, and the two smallest of
+        (hospital nearest, hospital second, station times) are the two nearest of the union.
+        """
         cache = self.__dict__.setdefault("_two_cache", {})
-        if extra not in cache:
-            if len(cache) >= 16:
-                cache.pop(next(iter(cache)))
-            cache[extra] = two_nearest_dijkstra(self.dataset.graph, self.hospital_nodes + list(extra))
-        return cache[extra]
+        limit = math.ceil(limit_seconds)
+        base_key = ("base", limit)
+        with self._lock:
+            if base_key not in cache:
+                cache[base_key] = two_nearest_dijkstra(
+                    self.dataset.graph, self.hospital_nodes, max_time_seconds=float(limit)
+                )
+        first, second = cache[base_key]
+        stations = [n for n in dict.fromkeys(extra) if n not in set(self.hospital_nodes)]
+        if not stations:
+            return first, second
+        first, second = dict(first), dict(second)
+        for n in stations:
+            ball_key = ("ball", n, limit)
+            if ball_key not in cache:
+                if len(cache) >= 400:
+                    cache.pop(next(k for k in cache if k[0] == "ball"))
+                cache[ball_key] = multi_source_dijkstra(self.dataset.graph, [n], max_time_seconds=float(limit)).dist
+            for v, d in cache[ball_key].items():
+                cur = first.get(v, math.inf)
+                if d < cur:
+                    if cur < math.inf:
+                        second[v] = cur
+                    first[v] = d
+                elif d < second.get(v, math.inf):
+                    second[v] = d
+        return first, second
 
     def _core_population(self) -> dict[int, float]:
         if not hasattr(self, "_core_pop"):
@@ -314,6 +359,130 @@ class CityService:
             k = 0  # proposed ambulance stations never count as hospitals
         return plan, k, mode, self.get_coverage(self._sites(plan, k), mode)
 
+    # --- Emergency capability: can this hospital treat this emergency? ---
+
+    def _check_evidence(self, level: str) -> str:
+        if level not in EVIDENCE:
+            raise APIError(422, "INVALID_EVIDENCE", f"min_evidence must be one of {list(EVIDENCE)}")
+        return level
+
+    def _capable_nodes(self, emergency: str, level: str) -> list[int]:
+        return sorted({h.node_id for h in self.dataset.hospitals if self.profiles[h.id].can_treat(emergency, level)})
+
+    def _capable_dist(self, nodes: tuple[int, ...], limit: int) -> dict[int, float]:
+        cache = self.__dict__.setdefault("_cap_cache", {})
+        key = (nodes, limit)
+        if key not in cache:
+            if len(cache) >= 64:
+                cache.pop(next(iter(cache)))
+            cache[key] = (
+                multi_source_dijkstra(self.dataset.graph, list(nodes), max_time_seconds=float(limit), reverse=True).dist
+                if nodes else {}
+            )
+        return cache[key]
+
+    @_memo
+    def capability_coverage(self, threshold_min: int = 10, scenario: str = "normal", min_evidence: str = "probable") -> dict[str, Any]:
+        """Share of people within the target of a hospital that can treat each emergency type."""
+        _validate_threshold(threshold_min)
+        level = self._check_evidence(min_evidence)
+        limit = math.ceil(threshold_min * 60.0 / _time_scale(scenario))
+        pop, total = self.dataset.node_pop, max(1.0, self.dataset.total_population)
+        core_pop = self._core_population()
+        core_total = max(1.0, sum(core_pop.values()))
+
+        def pct(nodes: list[int]) -> tuple[float, float, float]:
+            dist = self._capable_dist(tuple(nodes), limit)
+            got = sum(p for n, p in pop.items() if n in dist)
+            core = sum(p for n, p in core_pop.items() if n in dist)
+            return got / total * 100.0, core / core_total * 100.0, got
+
+        rows = []
+        general_pct = None
+        for key, spec in EMERGENCIES.items():
+            nodes = self._capable_nodes(key, level)
+            covered, core, got = pct(nodes)
+            if key == "general":
+                general_pct = covered
+            by_level = {lv: round(pct(self._capable_nodes(key, lv))[0], 2) for lv in EVIDENCE}
+            rows.append({
+                "emergency": key, "label": spec["label"], "why": spec["why"],
+                "capable_hospitals": sum(1 for h in self.dataset.hospitals if self.profiles[h.id].can_treat(key, level)),
+                "covered_pct": round(covered, 2), "core_covered_pct": round(core, 2),
+                "people_beyond": round(total - got), "by_evidence_pct": by_level,
+            })
+        for r in rows:
+            r["gap_vs_general_pp"] = round((general_pct or 0.0) - r["covered_pct"], 2)
+        return {
+            "threshold_min": threshold_min, "scenario": scenario, "min_evidence": level,
+            "hospitals_in_network": len(self.dataset.hospitals),
+            "excluded_facilities": [{"id": h.id, "name": h.name, "class": self.profiles[h.id].facility_class} for h in self.excluded_facilities],
+            "evidence_levels": list(EVIDENCE), "emergencies": rows,
+            "note": (
+                "Coverage = people within the target time of a hospital that can treat this emergency. Capability comes from a "
+                "curated file where supplied, else OSM speciality tags, else the facility name, else a large-hospital assumption. "
+                "The by-evidence column shows how the answer changes when weaker evidence is dropped."
+            ),
+        }
+
+    @_memo
+    def capability_hospitals(self, emergency: str = "general", min_evidence: str = "probable") -> dict[str, Any]:
+        level = self._check_evidence(min_evidence)
+        rows = []
+        for h in self.dataset.hospitals:
+            pr = self.profiles[h.id]
+            rows.append({
+                "id": h.id, "name": h.name, "lat": h.lat, "lon": h.lon, "facility_class": pr.facility_class,
+                "capable": pr.can_treat(emergency, level), "missing": pr.missing(emergency, level),
+                "capabilities": {CAPABILITY_LABELS[c]: ev for c, ev in pr.capabilities.items()},
+                "treats": {k: pr.can_treat(k, level) for k in EMERGENCIES}, "reasons": pr.reasons,
+            })
+        rows.sort(key=lambda r: (not r["capable"], r["name"]))
+        return {"emergency": emergency, "min_evidence": level, "hospitals": rows, "count": sum(r["capable"] for r in rows)}
+
+    def capability_check(self, lat: float, lon: float, emergency: str = "cardiac", scenario: str = "normal",
+                         min_evidence: str = "probable") -> dict[str, Any]:
+        """For a patient location: nearest hospital that can treat the emergency, against the nearest of any kind."""
+        level = self._check_evidence(min_evidence)
+        scale = _time_scale(scenario)
+        g = self.dataset.graph
+        node = g.nearest_node(lat, lon)
+        snap_m = haversine_meters(lat, lon, *g.nodes[node])
+        if snap_m > load_config()["population"]["max_snap_distance_m"]:
+            raise APIError(404, "OUTSIDE_NETWORK", "Selected point is outside the modelled road network",
+                           {"lat": lat, "lon": lon, "snap_distance_m": round(snap_m)})
+        reach = multi_source_dijkstra(g, [node], max_time_seconds=3600.0 / scale).dist     # patient -> hospital
+
+        def minutes(h: Any) -> float | None:
+            d = reach.get(h.node_id)
+            return None if d is None else round(d * scale / 60.0, 1)
+
+        timed = [(minutes(h), h) for h in self.dataset.hospitals if minutes(h) is not None]
+        timed.sort(key=lambda t: t[0])
+        capable = [(m, h) for m, h in timed if self.profiles[h.id].can_treat(emergency, level)]
+
+        def row(m: float, h: Any) -> dict[str, Any]:
+            return {"id": h.id, "name": h.name, "lat": h.lat, "lon": h.lon, "minutes": m,
+                    "facility_class": self.profiles[h.id].facility_class}
+
+        nearest_any = row(*timed[0]) if timed else None
+        nearest_capable = row(*capable[0]) if capable else None
+        detour = round(capable[0][0] - timed[0][0], 1) if capable and timed else None
+        nearest_ok = bool(timed) and self.profiles[timed[0][1].id].can_treat(emergency, level)
+        if not capable:
+            verdict = f"No hospital that can treat {EMERGENCIES[emergency]['label'].lower()} is within 60 minutes of this point."
+        elif nearest_ok:
+            verdict = "The nearest hospital can treat this emergency."
+        else:
+            verdict = (f"The nearest hospital ({nearest_any['name']}) cannot be assumed to treat this; "
+                       f"the nearest that can is {capable[0][1].name}, {detour} minutes further.")
+        return {
+            "emergency": emergency, "label": EMERGENCIES[emergency]["label"], "scenario": scenario, "min_evidence": level,
+            "verdict": verdict, "nearest_any": nearest_any, "nearest_capable": nearest_capable, "extra_minutes": detour,
+            "alternatives": [row(m, h) for m, h in capable[:3]],
+            "missing_at_nearest": self.profiles[timed[0][1].id].missing(emergency, level) if timed else [],
+        }
+
     def meta(self) -> dict[str, Any]:
         return {
             "city": self.dataset.city_name,
@@ -330,6 +499,9 @@ class CityService:
             "traffic_calibration": load_measured(ROOT),
             "capacity_known": any(_beds(h) is not None for h in self.dataset.hospitals),
             "busy_options_pct": [0, 10, 20, 30],
+            "emergencies": {k: v["label"] for k, v in EMERGENCIES.items()},
+            "evidence_levels": list(EVIDENCE),
+            "default_evidence": load_config()["capability"]["min_evidence"],
             "modes": MODE_NOTES,
             "data_quality": self.dataset.quality,
             "graph_stats": {
@@ -393,8 +565,8 @@ class CityService:
                 # Nothing is ever busy, so this is plain coverage: skip the slower two-nearest search.
                 exp_after, exp_before = stats["population_covered_pct"], base_stats["population_covered_pct"]
             else:
-                f1, s1 = self._two_nearest(())
-                f2, s2 = self._two_nearest(tuple(x.node_id for x in active))
+                f1, s1 = self._two_nearest((), limit)
+                f2, s2 = self._two_nearest(tuple(x.node_id for x in active), limit)
                 exp_after = round(expected_covered_fraction(self.dataset.node_pop, f2, s2, limit, q) * 100, 2)
                 exp_before = round(expected_covered_fraction(self.dataset.node_pop, f1, s1, limit, q) * 100, 2)
             availability = {
@@ -957,6 +1129,10 @@ async def lifespan(_: FastAPI):
         service.dataset.graph.nearest_node(*cfg["city"]["center"])  # builds the spatial index
         d_t, d_s = cfg["coverage"]["default_threshold_min"], cfg["coverage"]["default_scenario"]
         service.overview_v1(d_t, 3, None, d_s, "underserved_population", 1000.0)
+        # Warm the busy-ambulance estimate too, so the first use of the Busy control is instant.
+        for busy in (10, 20, 30):
+            service.overview_v1(d_t, 3, "ambulance_reach", d_s, "underserved_population", 1000.0, busy)
+        service.capability_coverage(d_t, d_s, cfg["capability"]["min_evidence"])
         if cfg["optimization"].get("warm_all", False) and not os.environ.get("GOLDENHOUR_NO_WARM"):
             # Pre-build the other targets and scenarios so switching a control never waits on a cold plan.
             combos = [(t, d_s) for t in cfg["coverage"]["thresholds_min"]] + [(d_t, s) for s in _scenarios()]
@@ -1034,6 +1210,33 @@ def index() -> HTMLResponse:
 
 
 # --- Versioned v1 API Endpoints (docs/06_api_contracts.md) ---
+
+@app.get("/api/v1/capability/coverage")
+def v1_capability_coverage(
+    threshold_min: int = Query(10), scenario: Scenario = "normal", min_evidence: EvidenceLevel | None = None,
+) -> dict[str, Any]:
+    return get_service().capability_coverage(threshold_min, scenario, min_evidence or load_config()["capability"]["min_evidence"])
+
+
+@app.get("/api/v1/capability/hospitals")
+def v1_capability_hospitals(emergency: Emergency = "general", min_evidence: EvidenceLevel | None = None) -> dict[str, Any]:
+    return get_service().capability_hospitals(emergency, min_evidence or load_config()["capability"]["min_evidence"])
+
+
+class CapabilityCheck(BaseModel):
+    lat: float = Field(..., ge=-90.0, le=90.0, allow_inf_nan=False)
+    lon: float = Field(..., ge=-180.0, le=180.0, allow_inf_nan=False)
+    emergency: Emergency = "cardiac"
+    scenario: Scenario = "normal"
+    min_evidence: EvidenceLevel | None = None
+
+
+@app.post("/api/v1/capability/check")
+def v1_capability_check(req: CapabilityCheck) -> dict[str, Any]:
+    return get_service().capability_check(
+        req.lat, req.lon, req.emergency, req.scenario, req.min_evidence or load_config()["capability"]["min_evidence"]
+    )
+
 
 @app.get("/api/v1/meta")
 def v1_meta() -> dict[str, Any]:

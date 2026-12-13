@@ -267,3 +267,26 @@ def test_measured_scenario_needs_calibration(client) -> None:
     assert r.status_code in (200, 404)
     if r.status_code == 404:
         assert r.json()["error"]["code"] == "NO_CALIBRATION"
+
+
+def test_capability_endpoints_answer_who_can_treat_what(client) -> None:
+    cov = client.get("/api/v1/capability/coverage", params={"threshold_min": 10}).json()
+    kinds = {r["emergency"]: r for r in cov["emergencies"]}
+    assert set(kinds) == {"general", "trauma", "cardiac", "stroke", "obstetric", "paediatric"}
+    for r in kinds.values():
+        lv = r["by_evidence_pct"]
+        assert lv["confirmed"] <= lv["tagged"] <= lv["name"] <= lv["probable"] <= 100.0   # weaker evidence never lowers coverage
+    assert kinds["general"]["covered_pct"] >= kinds["cardiac"]["covered_pct"]
+    hosp = client.get("/api/v1/capability/hospitals", params={"emergency": "cardiac"}).json()
+    assert hosp["count"] == sum(h["capable"] for h in hosp["hospitals"])
+    assert client.get("/api/v1/capability/coverage", params={"min_evidence": "guess"}).status_code == 422
+
+
+def test_capability_check_names_a_reason_and_rejects_bad_points(client) -> None:
+    meta = client.get("/api/v1/meta").json()
+    lat, lon = meta["center"]
+    ok = client.post("/api/v1/capability/check", json={"lat": lat, "lon": lon, "emergency": "general"})
+    assert ok.status_code in (200, 404)
+    bad = client.post("/api/v1/capability/check", json={"lat": 0, "lon": 0, "emergency": "cardiac"})
+    assert bad.status_code == 404 and bad.json()["error"]["code"] == "OUTSIDE_NETWORK"
+    assert client.post("/api/v1/capability/check", content='{"lat": NaN, "lon": 77.5}', headers={"Content-Type": "application/json"}).status_code == 422

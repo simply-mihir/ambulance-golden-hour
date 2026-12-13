@@ -202,3 +202,21 @@ def test_calibration_recovers_a_known_multiplier() -> None:
     ]
     out = calibrate(g, trips)
     assert abs(out["multiplier"] - 1.5) < 0.01 and out["trips_used"] == 6 and "8" in out["by_hour"]
+
+
+def test_station_merge_equals_a_full_two_nearest_search() -> None:
+    from src.algorithms.multi_source import multi_source_dijkstra, two_nearest_dijkstra
+
+    g, _, _ = _build_two_cluster_graph()
+    full_first, full_second = two_nearest_dijkstra(g, [0, 12, 20])
+    first, second = two_nearest_dijkstra(g, [0, 12])
+    ball = multi_source_dijkstra(g, [20]).dist
+    for v, d in ball.items():
+        cur = first.get(v, float("inf"))
+        if d < cur:
+            if cur < float("inf"):
+                second[v] = cur
+            first[v] = d
+        elif d < second.get(v, float("inf")):
+            second[v] = d
+    assert first == full_first and second == full_second

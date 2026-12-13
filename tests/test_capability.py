@@ -1,0 +1,40 @@
+"""Facility classification and capability rules."""
+
+from __future__ import annotations
+
+from src.data.capability import EMERGENCIES, NON_EMERGENCY, classify
+
+
+def test_non_hospitals_are_recognised_and_cannot_treat_anything() -> None:
+    for name, kind in [("Dr Lal PathLabs", "diagnostic"), ("The Local Dentist", "dental"),
+                       ("Vasan Eye Care Hospital", "eye"), ("Hair Loss Treatment in Bangalore", "cosmetic"),
+                       ("Kidwai Memorial Institute of Oncology", "oncology"), ("Kannamangala Primary Health Center", "primary_care")]:
+        p = classify("X", name)
+        assert p.facility_class == kind and kind in NON_EMERGENCY
+        assert not any(p.can_treat(e, "probable") for e in EMERGENCIES)
+
+
+def test_specialists_treat_only_their_own_emergency() -> None:
+    heart = classify("X", "Sri Jayadeva Institute Of Cardiology")
+    assert heart.can_treat("cardiac", "name") and not heart.can_treat("general", "probable") and not heart.can_treat("stroke", "probable")
+    mat = classify("X", "Dasappa Maternity Hospital")
+    assert mat.can_treat("obstetric", "name") and not mat.can_treat("trauma", "probable")
+    trauma = classify("X", "Sanjay Gandhi Accident and Trauma Hospital")
+    assert trauma.can_treat("trauma", "name") and trauma.can_treat("general", "name") and not trauma.can_treat("cardiac", "probable")
+
+
+def test_evidence_levels_gate_the_answer() -> None:
+    big = classify("X", "Manipal Hospital")
+    assert big.can_treat("cardiac", "probable") and not big.can_treat("cardiac", "name")      # assumed, not verified
+    small = classify("X", "Sunny Medicals Hospital Clinic")
+    assert small.can_treat("general", "name") and not small.can_treat("trauma", "probable")    # a name alone is not a trauma centre
+    assert "Cardiology" in " ".join(small.missing("cardiac", "probable")) or small.missing("cardiac", "probable")
+
+
+def test_osm_tags_and_curated_file_upgrade_or_remove_capability() -> None:
+    tagged = classify("X", "Svastha Hospital", {"healthcare:speciality": "cardiology;neurology", "emergency": "yes"})
+    assert tagged.can_treat("cardiac", "tagged") and tagged.can_treat("stroke", "tagged")
+    confirmed = classify("X", "Some Hospital", None, {"X": {"cath_lab", "-ed"}})
+    assert confirmed.can_treat("cardiac", "confirmed") and not confirmed.can_treat("general", "probable")
+    dental_but_curated = classify("X", "Smile Dental Clinic", None, {"X": {"ed", "surgery"}})
+    assert dental_but_curated.can_treat("general", "confirmed")                                 # curated data overrides the name

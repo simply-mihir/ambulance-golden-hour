@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 
 export type Mode = "ambulance_reach" | "hospital_access";
 export type Scenario = "free_flow" | "normal" | "peak" | "measured";
+export type Emergency = "general" | "trauma" | "cardiac" | "stroke" | "obstetric" | "paediatric";
+export type Evidence = "confirmed" | "tagged" | "name" | "probable";
 export type Strategy = "underserved_population" | "equity_weighted" | "top_population_nodes" | "core_underserved";
 
 export interface Query {
@@ -12,6 +14,8 @@ export interface Query {
   delay_min: number;
   /** Share of the time each ambulance base is busy (0-50), for the availability estimate. */
   busy_pct: number;
+  emergency: Emergency;
+  evidence: Evidence;
   k: number;
   mode: Mode;
   scenario: Scenario;
@@ -27,6 +31,9 @@ export interface Meta {
   max_k: number;
   dispatch_delay_options_min: number[];
   busy_options_pct: number[];
+  emergencies: Record<Emergency, string>;
+  evidence_levels: Evidence[];
+  default_evidence: Evidence;
   capacity_known: boolean;
   traffic_calibration: { multiplier: number; p25: number; p75: number; trips_used: number; source: string } | null;
   core_radius_m: number;
@@ -56,6 +63,24 @@ export interface Cell { lat: number; lon: number; travel_time_min: number; popul
 export interface Site {
   rank: number; lat: number; lon: number; ward: string; marginal_population_gain: number;
   coverage_pct_after: number; beneficiary_wards: string[];
+}
+export interface CapabilityRow {
+  emergency: Emergency; label: string; why: string; capable_hospitals: number; covered_pct: number; core_covered_pct: number;
+  people_beyond: number; by_evidence_pct: Record<Evidence, number>; gap_vs_general_pp: number;
+}
+export interface CapabilityCoverage {
+  hospitals_in_network: number; note: string; emergencies: CapabilityRow[];
+  excluded_facilities: { id: string; name: string; class: string }[];
+}
+export interface CapabilityHospital {
+  id: string; name: string; lat: number; lon: number; facility_class: string; capable: boolean; missing: string[];
+  capabilities: Record<string, Evidence>; treats: Record<Emergency, boolean>; reasons: string[];
+}
+export interface CapabilityCheck {
+  label: string; verdict: string; extra_minutes: number | null; missing_at_nearest: string[];
+  nearest_any: { name: string; minutes: number; facility_class: string } | null;
+  nearest_capable: { name: string; minutes: number; facility_class: string } | null;
+  alternatives: { id: string; name: string; lat: number; lon: number; minutes: number }[];
 }
 export interface HospitalPin { id: string; name: string; lat: number; lon: number }
 export interface CoverageCells { cells: Cell[]; hospitals: HospitalPin[]; placed_stations: Site[] }

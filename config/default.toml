@@ -75,3 +75,14 @@ min_candidate_spacing_m = 1000
 free_flow = 0.85
 normal = 1.0
 peak = 1.35
+
+# Can a hospital treat a given emergency? See docs/hospital_capability_requirements.md.
+[capability]
+# Tags collected by scripts/fetch_capability_tags.py (OpenStreetMap healthcare:speciality and friends).
+osm_tags_csv = "data/capability/osm_tags.csv"
+# Optional curated file: hospital_id,capabilities (e.g. "ed;cath_lab;-neurology"). Confirms or removes a capability.
+curated_csv = ""
+# Weakest evidence that still counts: confirmed | tagged | name | probable.
+min_evidence = "probable"
+# Leave labs, dental, eye, cosmetic, oncology and primary-care facilities out of the ambulance network.
+exclude_non_emergency = true

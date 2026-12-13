@@ -53,7 +53,7 @@ with st.sidebar:
                 unsafe_allow_html=True)
     page = st.radio(
         "Section",
-        ["Overview", "Coverage map", "Station siting", "Wards and equity", "Hospitals", "Algorithms", "Assumptions"],
+        ["Overview", "Coverage map", "Station siting", "Wards and equity", "Hospitals", "Emergency capability", "Algorithms", "Assumptions"],
         label_visibility="collapsed",
     )
     st.markdown("---")
@@ -321,6 +321,53 @@ def page_hospitals() -> None:
                  hide_index=True, width="stretch")
 
 
+def page_capability() -> None:
+    header("Emergency capability", "Can the hospital treat the emergency?",
+           "The nearest hospital is not always the right one. Each emergency needs specific services; this page shows who can treat what "
+           "and how many people live within the target time of one that can.")
+    labels = {k: v for k, v in meta["emergencies"].items()}
+    c1, c2 = st.columns(2)
+    emergency = c1.selectbox("Emergency", list(labels), index=list(labels).index("cardiac"), format_func=labels.get)
+    evidence = c2.select_slider("Weakest evidence that still counts", meta["evidence_levels"], value=meta["default_evidence"],
+                                help="confirmed: curated file. tagged: OpenStreetMap speciality. name: facility name. probable: large hospitals assumed to offer a wide range.")
+    cov = svc.capability_coverage(threshold, scenario, evidence)
+    cur = next(r for r in cov["emergencies"] if r["emergency"] == emergency)
+    general = next(r for r in cov["emergencies"] if r["emergency"] == "general")
+    st.markdown(T.kpi_row([
+        T.kpi("Within the target of a hospital that can treat", f"{cur['covered_pct']:.1f}%", cur["why"], "accent"),
+        T.kpi("Capable hospitals", f"{cur['capable_hospitals']}", f"of {cov['hospitals_in_network']} in the network"),
+        T.kpi("People beyond", f"{cur['people_beyond'] / 1e5:.1f} lakh", f"{cur['gap_vs_general_pp']:.1f} points worse than any emergency ({general['covered_pct']:.1f}%)", "warn"),
+        T.kpi("Core area", f"{cur['core_covered_pct']:.1f}%", "within the core radius"),
+    ]), unsafe_allow_html=True)
+    fig = px.bar(pd.DataFrame(cov["emergencies"]), x="covered_pct", y="label", orientation="h", range_x=[0, 100],
+                 color_discrete_sequence=[T.COVERED])
+    fig.update_layout(height=300, xaxis_title=f"% of people within {threshold} min of a hospital that can treat it", yaxis_title="")
+    st.plotly_chart(fig, width="stretch")
+    st.markdown("**How much the answer depends on evidence**")
+    st.dataframe(pd.DataFrame([{"Emergency": r["label"], **{lv: r["by_evidence_pct"][lv] for lv in meta["evidence_levels"]}} for r in cov["emergencies"]]),
+                 hide_index=True, width="stretch")
+    st.caption("A wide spread means the hospital list is not verified enough to be precise. Supply a curated capability file (config capability.curated_csv) to narrow it.")
+    rows = svc.capability_hospitals(emergency, evidence)["hospitals"]
+    st.markdown(f"**Who can treat: {labels[emergency].lower()}**")
+    st.dataframe(pd.DataFrame([{"Hospital": r["name"], "Can treat": "yes" if r["capable"] else "no", "Kind": r["facility_class"].replace("_", " "),
+                                "Missing": "; ".join(r["missing"]), "Capabilities": ", ".join(f"{c} ({e})" for c, e in r["capabilities"].items())} for r in rows]),
+                 hide_index=True, width="stretch")
+    with st.expander(f"{len(cov['excluded_facilities'])} listed facilities cannot receive an emergency patient and are left out"):
+        st.write(", ".join(f"{f['name']} ({f['class'].replace('_', ' ')})" for f in cov["excluded_facilities"]))
+    st.markdown("**Check a patient location**")
+    a, b = st.columns(2)
+    lat = a.number_input("Latitude", value=float(meta["center"][0]), format="%.5f")
+    lon = b.number_input("Longitude", value=float(meta["center"][1]), format="%.5f")
+    try:
+        chk = svc.capability_check(lat, lon, emergency, scenario, evidence)
+        st.info(chk["verdict"])
+        if chk["nearest_any"] and chk["nearest_capable"]:
+            st.write(f"Nearest of any kind: **{chk['nearest_any']['name']}** ({chk['nearest_any']['minutes']} min). "
+                     f"Nearest that can treat: **{chk['nearest_capable']['name']}** ({chk['nearest_capable']['minutes']} min).")
+    except Exception as exc:  # outside the network
+        st.warning(str(getattr(exc, "message", exc)))
+
+
 def page_algorithms() -> None:
     header("Algorithms", "Built from scratch, verified against references",
            "Binary min-heap, Dijkstra, A* with landmark bounds, multi-source Dijkstra and lazy-greedy siting are implemented without a graph library. "
@@ -391,15 +438,15 @@ def page_assumptions() -> None:
             "- **Travel times** are road-network estimates, not dispatch times. No call handling, crew turnout, vehicle availability or live traffic.\n"
             "- **Traffic scenarios** are uniform multipliers (free flow 0.85, normal 1.0, peak 1.35). Peak is an assumption.\n"
             "- **Population** is a modelled 2020 estimate (WorldPop, 100 m, building-constrained), placed on the nearest road node.\n"
-            "- **Hospitals** are OSM facilities tagged `emergency=yes`; capacity is not modelled.\n"
-            "- **Study area** is an 18 km circle. The outer ring is under-covered partly because hospitals beyond it are not in the model.\n"
+            "- **Hospitals** are OSM facilities tagged `emergency=yes`, minus labs, dental, eye and similar clinics. What each can treat is graded by evidence (Emergency capability page).\n"
+            "- **Study area** is a 25 km circle. The outer ring is under-covered partly because hospitals beyond it are not in the model.\n"
             "- **Siting** uses lazy greedy plus 1-swap local search with a submodular upper bound; the bound is relative to the 250 candidate sites.")
         for note in q.get("notes", []):
             st.caption(esc(str(note)))
 
 
 {"Overview": page_overview, "Coverage map": page_map, "Station siting": page_siting,
- "Wards and equity": page_wards, "Hospitals": page_hospitals, "Algorithms": page_algorithms,
+ "Wards and equity": page_wards, "Hospitals": page_hospitals, "Emergency capability": page_capability, "Algorithms": page_algorithms,
  "Assumptions": page_assumptions}[page]()
 
 st.markdown(f'<div class="footer">GoldenHour AI · {esc(meta["city"])} · road data © OpenStreetMap contributors · population WorldPop (CC BY 4.0) · '

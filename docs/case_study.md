@@ -49,20 +49,20 @@ and the benchmark, which report zero cost mismatches.
 
 | | Whole area | Core (within 15 km) |
 |---|---:|---:|
-| Covered today (ambulance reach) | 83.3% | 93.8% |
-| With 1 new station | 86.1% | 96.0% |
-| With 3 new stations | 89.0% | 97.7% |
+| Covered today (ambulance reach) | 83.1% | 93.7% |
+| With 1 new station | 85.9% | 95.9% |
+| With 3 new stations | 88.9% | 97.6% |
 
-- Three well-placed stations bring about **769,000 more people** inside the window (11.18 M to 11.95 M) and cut the
-  90th-percentile travel time from 12.8 to 10.5 minutes.
+- Three well-placed stations bring about **769,000 more people** inside the window (11.16 M to 11.93 M) and cut the
+  90th-percentile travel time from 12.8 to 10.6 minutes.
 - Under normal (uncongested) traffic the core is already 99.3% covered, so the problem is a peak-hour problem.
-- The 15 to 25 km ring is only 18.6% covered at peak. That is partly real (sparse hospitals on the periphery) and
+- The 15 to 25 km ring is only 18.0% covered at peak. That is partly real (sparse hospitals on the periphery) and
   partly an artefact of hospitals beyond the boundary; both statements are in the robustness study.
 - The plan is provably at least 80% of the best possible coverage over the candidate set. The equity objective gives up
   about 0.1 percentage points of coverage and lowers the number of people living in wards below 80% coverage
-  (966 thousand against 1.02 million with three stations).
-- Across 25 combinations of congestion and missing hospitals, baseline coverage ranges from 68% to 91% and three stations
-  always help (+3 to +10 points). The peak-scenario sites keep 90% of each scenario's best gain on average
+  (981 thousand against 1.04 million with three stations).
+- Across 25 combinations of congestion and missing hospitals, baseline coverage ranges from 72% to 91% and three stations
+  always help (+3 to +8 points). The peak-scenario sites keep 90% of each scenario's best gain on average
   ([robustness.md](robustness.md), [sensitivity.md](sensitivity.md)).
 - A* with ALT landmarks expands about 7.5x fewer nodes than Dijkstra (4.0x median speedup in time) with identical costs.
 
@@ -75,9 +75,12 @@ and the benchmark, which report zero cost mismatches.
 - Hospital capacity: with a curated list the Hospitals page shows people per bed and a minimum-bed filter can drop small
   facilities, but this is a load indicator, not live occupancy. The repository ships no bed counts, so it is empty by default.
 - The optimality certificate is relative to the 250 candidate sites, not every road node. Exact site locations are
-  fragile across scenarios (the same site is re-chosen in 28 to 48% of scenarios), but the coverage gain is not
+  fragile across scenarios (the same site is re-chosen in 20 to 40% of scenarios), but the coverage gain is not
   (90% of the best gain is kept on average).
 - Proposed stations are ambulance bases, so they do not change *hospital access*.
+- Whether a hospital can treat a given emergency is graded by evidence, not certified: OSM states a speciality for 15 of 96
+  hospitals. The result is a range (heart attacks: 5.6% to 76% of people near a capable hospital, depending on how much
+  inference is accepted). See [hospital_capability_requirements.md](hospital_capability_requirements.md).
 - Dispatch delay and the busy share are single numbers you set, not distributions. Ambulance availability is modelled as
   "nearest base busy, so use the next-nearest" with independent bases; queues and simultaneous calls are not simulated.
 - Peak traffic is an assumed multiplier until observed trips are supplied: `scripts/calibrate_traffic.py` then adds a
@@ -85,7 +88,7 @@ and the benchmark, which report zero cost mismatches.
 
 ## 6. What a real deployment would add
 
-Observed trips (to calibrate the measured scenario), a hospital list with beds and specialities, call-volume data to set
+Observed trips (to calibrate the measured scenario), a verified hospital capability list (services, beds), call-volume data to set
 the busy share (via Erlang-B), and a validation against historical response times. The model already accepts all three.
 
 ## 7. Reproducing it

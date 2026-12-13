@@ -5,6 +5,7 @@ const PAGES = [
   ["Station siting", "Station siting"],
   ["Wards", "Wards and equity"],
   ["Hospitals", "Hospitals"],
+  ["Capability", "Emergency capability"],
   ["Algorithms", "Algorithms"],
   ["Report", "Report"],
   ["Assumptions", "Assumptions"],
@@ -168,4 +169,20 @@ test("measured scenario is absent until calibrated; hospitals explain missing ca
   const res = await page.request.get("/api/v1/overview?threshold_min=10&scenario=measured");
   expect(res.status()).toBe(404);
   expect((await res.json()).error.code).toBe("NO_CALIBRATION");
+});
+
+test("capability page: evidence changes the answer, patient check explains the nearest hospital", async ({ page }) => {
+  await page.goto("/app/#/capability?t=10&d=0&b=0&k=3&m=ambulance_reach&s=peak&c=underserved_population&e=cardiac&v=probable");
+  const big = page.locator("span.text-5xl").first();
+  await expect(big).toContainText(/\d+\.\d%/, { timeout: 90_000 });
+  const probable = Number((await big.innerText()).replace("%", ""));
+  await page.getByRole("tab", { name: "name", exact: true }).click();
+  await expect(big).not.toHaveText(new RegExp(`^${probable}%`), { timeout: 90_000 });
+  const stricter = Number((await big.innerText()).replace("%", ""));
+  expect(stricter).toBeLessThan(probable);                 // weaker evidence dropped, fewer people covered
+  expect(page.url()).toContain("v=name");
+  await expect(page.getByText(/Click the map to place a patient/)).toBeVisible();
+  await page.locator(".leaflet-container").click({ position: { x: 300, y: 200 } });
+  await expect(page.getByText(/nearest hospital|No hospital that can treat/i).first()).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(/listed facilities cannot receive an emergency patient/)).toBeVisible();
 });

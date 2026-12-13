@@ -10,13 +10,13 @@ Coverage among people living within R km of the centre. If the headline depended
 |---:|---:|---:|---:|
 | 6 km | 4,495,997 | 100.0% | 100.0% |
 | 9 km | 7,777,417 | 100.0% | 100.0% |
-| 12 km | 10,088,622 | 98.5% | 99.7% |
-| 15 km | 11,550,168 | 93.8% | 97.7% |
-| 18 km | 12,214,656 | 89.9% | 94.8% |
-| 22 km | 12,804,673 | 86.5% | 92.1% |
-| 25 km | 13,204,401 | 84.4% | 90.1% |
+| 12 km | 10,088,622 | 98.4% | 99.6% |
+| 15 km | 11,550,168 | 93.7% | 97.6% |
+| 18 km | 12,214,656 | 89.8% | 94.6% |
+| 22 km | 12,804,673 | 86.3% | 91.9% |
+| 25 km | 13,204,401 | 84.2% | 89.9% |
 
-People between 15 and 25 km: baseline 18.6% covered. **The boundary matters.** The core city is covered far better than the outer ring, where hospitals just outside the extract are not in the model. The whole-area headline therefore understates real coverage at the edge, so the dashboard also reports the core-area figure (within 15 km), and the `core_underserved` strategy only sites stations in the core. Station sites in the outer ring should be read as 'the edge needs attention', not as exact locations.
+People between 15 and 25 km: baseline 18.0% covered. **The boundary matters.** The core city is covered far better than the outer ring, where hospitals just outside the extract are not in the model. The whole-area headline therefore understates real coverage at the edge, so the dashboard also reports the core-area figure (within 15 km), and the `core_underserved` strategy only sites stations in the core. Station sites in the outer ring should be read as 'the edge needs attention', not as exact locations.
 
 ## 2. Ensemble over congestion and hospital-list errors
 
@@ -24,33 +24,33 @@ People between 15 and 25 km: baseline 18.6% covered. **The boundary matters.** T
 
 | Hospital list | Multiplier | Hospitals | Baseline | +3 stations | Certified fraction of optimum | Base sites keep |
 |---|---:|---:|---:|---:|---:|---:|
-| -0% | 1.0 | 96 | 91.4% | 94.7% | 0.73 | 78% |
-| -0% | 1.2 | 96 | 86.4% | 91.3% | 0.83 | 98% |
-| -0% | 1.35 | 96 | 83.3% | 89.0% | 0.80 | 100% |
-| -0% | 1.5 | 96 | 79.9% | 86.5% | 0.75 | 95% |
-| -0% | 1.75 | 96 | 74.6% | 81.6% | 0.85 | 83% |
-| -10% | 1.0 | 85 | 91.3% | 94.7% | 0.73 | 78% |
-| -10% | 1.2 | 85 | 86.4% | 91.2% | 0.83 | 98% |
-| -10% | 1.35 | 85 | 82.9% | 88.7% | 0.80 | 100% |
-| -10% | 1.5 | 85 | 78.5% | 85.1% | 0.75 | 95% |
-| -10% | 1.75 | 85 | 71.8% | 79.7% | 0.96 | 73% |
-| -10% | 1.0 | 89 | 91.4% | 94.7% | 0.73 | 78% |
-| -10% | 1.2 | 89 | 86.4% | 91.3% | 0.83 | 98% |
-| -10% | 1.35 | 89 | 83.3% | 89.0% | 0.80 | 100% |
-| -10% | 1.5 | 89 | 79.9% | 86.4% | 0.75 | 95% |
-| -10% | 1.75 | 89 | 74.5% | 81.5% | 0.85 | 83% |
-| -10% | 1.0 | 84 | 87.6% | 94.1% | 0.68 | 83% |
-| -10% | 1.2 | 84 | 83.2% | 90.6% | 0.80 | 97% |
-| -10% | 1.35 | 84 | 80.2% | 87.4% | 0.83 | 105% |
-| -10% | 1.5 | 84 | 77.0% | 85.2% | 0.80 | 88% |
-| -10% | 1.75 | 84 | 72.1% | 80.3% | 0.86 | 75% |
-| -20% | 1.0 | 75 | 87.7% | 94.1% | 0.67 | 95% |
-| -20% | 1.2 | 75 | 82.1% | 90.4% | 0.75 | 103% |
-| -20% | 1.35 | 75 | 78.2% | 87.0% | 0.75 | 103% |
-| -20% | 1.5 | 75 | 74.1% | 83.6% | 0.83 | 89% |
-| -20% | 1.75 | 75 | 67.7% | 77.4% | 0.95 | 71% |
+| -0% | 1.0 | 82 | 91.3% | 94.6% | 0.73 | 78% |
+| -0% | 1.2 | 82 | 86.3% | 91.2% | 0.83 | 98% |
+| -0% | 1.35 | 82 | 83.1% | 88.9% | 0.80 | 100% |
+| -0% | 1.5 | 82 | 79.7% | 86.2% | 0.75 | 95% |
+| -0% | 1.75 | 82 | 74.3% | 81.3% | 0.85 | 83% |
+| -10% | 1.0 | 72 | 90.5% | 94.4% | 0.85 | 65% |
+| -10% | 1.2 | 72 | 85.7% | 90.7% | 0.86 | 95% |
+| -10% | 1.35 | 72 | 82.3% | 88.2% | 0.79 | 100% |
+| -10% | 1.5 | 72 | 78.6% | 85.4% | 0.75 | 92% |
+| -10% | 1.75 | 72 | 72.7% | 80.3% | 0.87 | 76% |
+| -10% | 1.0 | 76 | 91.2% | 94.5% | 0.73 | 78% |
+| -10% | 1.2 | 76 | 86.2% | 91.0% | 0.83 | 98% |
+| -10% | 1.35 | 76 | 83.0% | 88.7% | 0.80 | 100% |
+| -10% | 1.5 | 76 | 79.5% | 86.1% | 0.75 | 95% |
+| -10% | 1.75 | 76 | 74.1% | 81.1% | 0.85 | 83% |
+| -10% | 1.0 | 73 | 90.6% | 94.5% | 0.83 | 84% |
+| -10% | 1.2 | 73 | 84.9% | 90.8% | 0.90 | 102% |
+| -10% | 1.35 | 73 | 81.3% | 88.7% | 0.83 | 99% |
+| -10% | 1.5 | 73 | 77.7% | 85.5% | 0.82 | 95% |
+| -10% | 1.75 | 73 | 72.1% | 80.3% | 0.82 | 80% |
+| -20% | 1.0 | 64 | 91.1% | 94.4% | 0.73 | 78% |
+| -20% | 1.2 | 64 | 86.0% | 90.9% | 0.83 | 98% |
+| -20% | 1.35 | 64 | 82.8% | 88.5% | 0.80 | 100% |
+| -20% | 1.5 | 64 | 79.0% | 85.6% | 0.75 | 95% |
+| -20% | 1.75 | 64 | 73.0% | 80.0% | 0.85 | 83% |
 
-**Baseline coverage ranges from 67.7% to 91.4%; with 3 stations from 77.4% to 94.7%.** The gain from three stations is 3.3 to 9.7 percentage points across scenarios: stations always help, but how much depends on the assumptions. 'Base sites keep' is the share of each scenario's best achievable gain that the peak-scenario sites still deliver there (mean 90%, worst 71%), a fairer test than exact site matches.
+**Baseline coverage ranges from 72.1% to 91.3%; with 3 stations from 80.0% to 94.6%.** The gain from three stations is 3.3 to 8.1 percentage points across scenarios: stations always help, but how much depends on the assumptions. 'Base sites keep' is the share of each scenario's best achievable gain that the peak-scenario sites still deliver there (mean 90%, worst 65%), a fairer test than exact site matches.
 
 ### Are the recommended sites stable?
 
@@ -58,6 +58,6 @@ A site counts as re-chosen if a scenario picks a site within 1.5 km of it.
 
 | Recommended site (peak, full list) | Ward | Re-chosen in |
 |---|---|---:|
-| 13.1004, 77.5766 | Yelahanka Satellite Town | 7 of 25 (28%) |
-| 13.1538, 77.6216 | Sonnappanahalli | 12 of 25 (48%) |
-| 13.0055, 77.4880 | Nada prabhu Kempegowda Nagara | 10 of 25 (40%) |
+| 13.1004, 77.5766 | Yelahanka Satellite Town | 5 of 25 (20%) |
+| 13.1538, 77.6216 | Sonnappanahalli | 10 of 25 (40%) |
+| 13.0055, 77.4880 | Nada prabhu Kempegowda Nagara | 9 of 25 (36%) |

@@ -4,6 +4,7 @@ import { Shell } from "./components/Shell";
 import { get, useAsync, type Meta } from "./lib/api";
 import { ControlsProvider, useControls } from "./lib/controls";
 import { Algorithms } from "./pages/Algorithms";
+import { Capability } from "./pages/Capability";
 import { Hospitals } from "./pages/Hospitals";
 import { Overview } from "./pages/Overview";
 import { Report } from "./pages/Report";
@@ -14,7 +15,7 @@ const Assumptions = lazy(() => import("./pages/Assumptions").then((m) => ({ defa
 
 function Page() {
   const { page } = useControls();
-  return { overview: <Overview />, siting: <Siting />, wards: <Wards />, hospitals: <Hospitals />, algorithms: <Algorithms />, report: <Report />, assumptions: <Suspense fallback={<Skeleton className="h-96 rounded-[1.75rem]" />}><Assumptions /></Suspense> }[page];
+  return { overview: <Overview />, siting: <Siting />, wards: <Wards />, hospitals: <Hospitals />, capability: <Capability />, algorithms: <Algorithms />, report: <Report />, assumptions: <Suspense fallback={<Skeleton className="h-96 rounded-[1.75rem]" />}><Assumptions /></Suspense> }[page];
 }
 
 export default function App() {

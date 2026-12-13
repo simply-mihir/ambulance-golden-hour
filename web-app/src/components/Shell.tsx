@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  Bell, Cpu, FirstAidKit, Gauge, Info, MapPinArea, SquaresFour, Users, ArrowSquareOut, Lightning, Equals, Car, FileText, LinkSimple, Moon, Sun, Check,
+  Bell, Cpu, FirstAidKit, Gauge, Info, MapPinArea, SquaresFour, Users, ArrowSquareOut, Lightning, Equals, Car, FileText, Stethoscope, LinkSimple, Moon, Sun, Check,
 } from "@phosphor-icons/react";
 import { useControls, type Page } from "../lib/controls";
 import type { Scenario } from "../lib/api";
@@ -13,6 +13,7 @@ const PAGES: { id: Page; label: string; Icon: typeof Gauge }[] = [
   { id: "siting", label: "Station siting", Icon: MapPinArea },
   { id: "wards", label: "Wards", Icon: Users },
   { id: "hospitals", label: "Hospitals", Icon: FirstAidKit },
+  { id: "capability", label: "Capability", Icon: Stethoscope },
   { id: "algorithms", label: "Algorithms", Icon: Cpu },
   { id: "report", label: "Report", Icon: FileText },
   { id: "assumptions", label: "Assumptions", Icon: Info },

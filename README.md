@@ -86,6 +86,17 @@ installed Chrome. GitHub Actions ([.github/workflows/ci.yml](.github/workflows/c
   [src/algorithms/analytics.py](src/algorithms/analytics.py) turns call volume, job length and fleet size into that
   probability.
 
+**Which hospital can treat which emergency.** The **Capability** page (and `/api/v1/capability/*`) answers the
+question for six emergency types: any acute emergency, major trauma, heart attack, stroke, childbirth and child
+emergency. Each hospital's services are graded by evidence (`confirmed` curated file, `tagged` OpenStreetMap,
+`name`, `probable` large hospital), the Evidence control shows how the answer moves as weaker evidence is dropped,
+and a map click compares the nearest hospital with the nearest one that can actually treat the emergency. OSM
+carries a speciality for only 15 of 96 hospitals, so the result is a range (heart attacks: 5.6% of people near a
+known-capable hospital counting names and tags, 76% if large hospitals are assumed capable) until a verified list is
+supplied via `capability.curated_csv` (template in [data/templates](data/templates)). The full requirements, what
+is built, and what needs data are in
+[docs/hospital_capability_requirements.md](docs/hospital_capability_requirements.md).
+
 **Another city.** `python -m scripts.new_city mysuru "Mysuru" 12.2958 76.6394 --radius-km 12` writes
 `config/cities/mysuru.toml` and prints the commands that build its data; point `GOLDENHOUR_CONFIG` at it.
 A curated hospital list (with beds and trauma level, shown in the Hospitals page) goes in
@@ -97,7 +108,8 @@ multipliers) are in [config/default.toml](config/default.toml).
 ## Data
 
 - Roads and hospitals: OpenStreetMap via OSMnx (25 km around central Bengaluru, 96
-  facilities tagged `emergency=yes`). Speeds are OSM tags or the fallback table in the config.
+  facilities tagged `emergency=yes`; 14 of them, such as labs and dental, eye and hair clinics, cannot receive an
+  emergency patient and are left out, leaving 82). Speeds are OSM tags or the fallback table in the config.
 - Population: [WorldPop](https://www.worldpop.org) 2020 100 m building-constrained grid for
   India (CC BY 4.0), turned into `data/population/cells.csv` by
   `python -m scripts.fetch_population`. Each 100 m cell goes to its nearest road node. The raw
@@ -110,20 +122,20 @@ multipliers) are in [config/default.toml](config/default.toml).
 
 ## Example output (live data, 10 min target, peak scenario)
 
-13.43M represented people, ambulance-reach mode, assumed 1.35x peak multiplier, 25 km study area.
+13.43M represented people, 82 emergency-capable hospitals, ambulance-reach mode, assumed 1.35x peak multiplier, 25 km study area.
 Reproduce with `python -m scripts.precompute --scenario peak`.
 
 | Metric | Baseline | +1 station | +3 stations |
 |---|---:|---:|---:|
-| Population within 10 min | 11,184,862 | 11,562,894 | 11,953,611 |
-| Coverage % (whole area) | 83.30 | 86.11 | 89.02 |
-| Coverage % (core, within 15 km) | 93.82 | 96.04 | 97.71 |
-| Weighted mean time (min) | 6.19 | 5.93 | 5.59 |
-| p90 time (min) | 12.79 | 12.02 | 10.47 |
+| Population within 10 min | 11,161,949 | 11,539,981 | 11,930,698 |
+| Coverage % (whole area) | 83.13 | 85.94 | 88.85 |
+| Coverage % (core, within 15 km) | 93.72 | 95.94 | 97.61 |
+| Weighted mean time (min) | 6.28 | 6.02 | 5.68 |
+| p90 time (min) | 12.83 | 12.09 | 10.57 |
 
-Hospital access (location to nearest hospital, no new stations) is 81.97% within 10
-minutes in the same scenario. With free-flow speeds the baseline is 94.21% and three
-stations reach 96.89%. [docs/sensitivity.md](docs/sensitivity.md) shows how these move
+Hospital access (location to nearest hospital, no new stations) is 81.81% within 10
+minutes in the same scenario. With free-flow speeds the baseline is 94.18% and three
+stations reach 96.87%. [docs/sensitivity.md](docs/sensitivity.md) shows how these move
 with the congestion multiplier and with hospitals missing from the OSM list. A call-handling
 delay can be set in the dashboards; it shortens the travel budget minute for minute.
 
@@ -132,15 +144,15 @@ delay can be set in the dashboards; it shortens the travel budget minute for min
 - **Siting quality is certified.** For three stations the plan is provably at least 80% of the best possible
   coverage over the 250 candidate sites (the bound is conservative; swap refinement improves greedy by 2 to 3%
   at k=8). The equity objective costs about 0.1 percentage points of headline coverage and moves people out of
-  under-served wards (at k=3, 966k instead of 1.02M people live in wards below 80% coverage).
-- **The study-area edge matters, so both figures are shown.** People within 12 km are 98.5% covered already
-  and within 15 km 93.8%; the 15 to 25 km ring is only 18.6% covered at peak because hospitals just outside the
+  under-served wards (at k=3, 981k instead of 1.04M people live in wards below 80% coverage).
+- **The study-area edge matters, so both figures are shown.** People within 12 km are 98.4% covered already
+  and within 15 km 93.7%; the 15 to 25 km ring is only 18.0% covered at peak because hospitals just outside the
   25 km extract are not modelled ([docs/robustness.md](docs/robustness.md)). The whole-area number is a
   conservative citywide figure, the core number is the fairer one for the city itself, and the `Core`
   siting strategy only places stations inside the core radius.
 - **Ranges, not points.** Across 25 combinations of congestion (1.0 to 1.75x) and missing hospitals (up to 20%),
-  baseline coverage spans 68 to 91% and three stations always help (+3 to +10 points). The peak-scenario sites
-  keep 90% of each scenario's best gain on average (worst 71%).
+  baseline coverage spans 72 to 91% and three stations always help (+3 to +8 points). The peak-scenario sites
+  keep 90% of each scenario's best gain on average (worst 65%).
 
 Benchmark on the full graph (274k nodes, 40 random queries): A* with ALT landmarks expands about 16.6k nodes
 per query against 124k for Dijkstra, a median 4.0x speedup, with 0 cost mismatches against

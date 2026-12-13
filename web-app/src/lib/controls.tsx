@@ -1,11 +1,11 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import type { Meta, Mode, Query, Scenario, Strategy } from "./api";
+import type { Emergency, Evidence, Meta, Mode, Query, Scenario, Strategy } from "./api";
 
-export type Page = "overview" | "siting" | "wards" | "hospitals" | "algorithms" | "report" | "assumptions";
+export type Page = "overview" | "siting" | "wards" | "hospitals" | "algorithms" | "capability" | "report" | "assumptions";
 export interface Focus { lat: number; lon: number; label: string }
 export type Theme = "light" | "dark";
 
-type State = { target_min: number; delay_min: number; busy_pct: number; k: number; mode: Mode; scenario: Scenario; candidate_strategy: Strategy };
+type State = { target_min: number; delay_min: number; busy_pct: number; emergency: Emergency; evidence: Evidence; k: number; mode: Mode; scenario: Scenario; candidate_strategy: Strategy };
 interface Ctx {
   meta: Meta;
   q: Query;
@@ -21,7 +21,7 @@ interface Ctx {
 }
 const C = createContext<Ctx | null>(null);
 
-const PAGES: Page[] = ["overview", "siting", "wards", "hospitals", "algorithms", "report", "assumptions"];
+const PAGES: Page[] = ["overview", "siting", "wards", "hospitals", "capability", "algorithms", "report", "assumptions"];
 const MODES: Mode[] = ["ambulance_reach", "hospital_access"];
 const SCENARIOS: Scenario[] = ["free_flow", "normal", "peak", "measured"];
 const STRATS: Strategy[] = ["underserved_population", "equity_weighted", "top_population_nodes", "core_underserved"];
@@ -38,6 +38,8 @@ export function parseHash(hash: string, meta: Meta): { page: Page; state: State 
       target_min: num("t", meta.thresholds_min, meta.default_threshold_min),
       delay_min: num("d", meta.dispatch_delay_options_min, 0),
       busy_pct: num("b", meta.busy_options_pct, 0),
+      emergency: pick("e", Object.keys(meta.emergencies) as Emergency[], "cardiac"),
+      evidence: pick("v", meta.evidence_levels, meta.default_evidence),
       k: num("k", Array.from({ length: meta.max_k + 1 }, (_, i) => i), 3),
       mode: pick("m", MODES, "ambulance_reach"),
       scenario: pick("s", SCENARIOS.filter((s) => s in meta.traffic_scenarios), meta.default_scenario),
@@ -46,7 +48,7 @@ export function parseHash(hash: string, meta: Meta): { page: Page; state: State 
   };
 }
 export function toHash(page: Page, st: State): string {
-  const p = new URLSearchParams({ t: String(st.target_min), d: String(st.delay_min), b: String(st.busy_pct), k: String(st.k), m: st.mode, s: st.scenario, c: st.candidate_strategy });
+  const p = new URLSearchParams({ t: String(st.target_min), d: String(st.delay_min), b: String(st.busy_pct), e: st.emergency, v: st.evidence, k: String(st.k), m: st.mode, s: st.scenario, c: st.candidate_strategy });
   return `#/${page}?${p}`;
 }
 
