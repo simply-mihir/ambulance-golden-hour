@@ -1131,6 +1131,32 @@ def get_service() -> CityService:
     return _service
 
 
+def _warm_landing_views(d_t: int, d_s: str, evidence: str) -> None:
+    """Fetch the default views of every dashboard page over loopback (low-memory hosts only)."""
+    import time
+    import urllib.request
+
+    base = f"http://127.0.0.1:{os.environ.get('PORT', '8000')}/api/v1"
+    q = f"threshold_min={d_t}&k=3&mode=ambulance_reach&scenario={d_s}&candidate_strategy=underserved_population"
+    urls = [
+        f"/overview?{q}&busy_pct=0", f"/coverage/cells?{q}&busy_pct=0", f"/wards?{q}&busy_pct=0",
+        f"/hospitals?threshold_min={d_t}&scenario={d_s}",
+        f"/capability/coverage?threshold_min={d_t}&scenario={d_s}&min_evidence={evidence}",
+        f"/capability/hospitals?emergency=cardiac&min_evidence={evidence}",
+    ]
+    for _ in range(60):  # wait for the server to accept connections
+        try:
+            urllib.request.urlopen(base.replace("/api/v1", "/health"), timeout=5).read()
+            break
+        except Exception:
+            time.sleep(2)
+    for path in urls:
+        try:
+            urllib.request.urlopen(base + path, timeout=600).read()
+        except Exception:
+            pass  # warming is best effort
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     service = get_service()
@@ -1141,7 +1167,10 @@ async def lifespan(_: FastAPI):
         d_t, d_s = cfg["coverage"]["default_threshold_min"], cfg["coverage"]["default_scenario"]
         service.overview_v1(d_t, 3, None, d_s, "underserved_population", 1000.0)
         if LOW_MEMORY:
-            return  # small host: stay within memory, compute other views on demand
+            # Small host: stay within memory. Request the pages a visitor opens first, one at a time and in
+            # the same form the dashboard does, so each lands in the result cache before anyone asks.
+            _warm_landing_views(d_t, d_s, cfg["capability"]["min_evidence"])
+            return
         # Warm the busy-ambulance estimate too, so the first use of the Busy control is instant.
         for busy in (10, 20, 30):
             service.overview_v1(d_t, 3, "ambulance_reach", d_s, "underserved_population", 1000.0, busy)
