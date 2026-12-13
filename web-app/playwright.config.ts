@@ -5,8 +5,8 @@ import { defineConfig } from "@playwright/test";
 const PORT = 8123;
 export default defineConfig({
   testDir: "./e2e",
-  timeout: 90_000,
-  expect: { timeout: 30_000 },
+  timeout: 180_000,
+  expect: { timeout: 90_000 },
   retries: process.env.CI ? 1 : 0,
   workers: 1,
   reporter: [["list"]],

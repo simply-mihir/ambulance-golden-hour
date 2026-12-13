@@ -1,4 +1,3 @@
-import { Suspense, lazy } from "react";
 import { ErrorNote, Skeleton } from "./components/ui";
 import { Shell } from "./components/Shell";
 import { get, useAsync, type Meta } from "./lib/api";
@@ -11,11 +10,11 @@ import { Report } from "./pages/Report";
 import { Siting } from "./pages/Siting";
 import { Wards } from "./pages/Wards";
 
-const Assumptions = lazy(() => import("./pages/Assumptions").then((m) => ({ default: m.Assumptions })));
+import { Assumptions } from "./pages/Assumptions";
 
 function Page() {
   const { page } = useControls();
-  return { overview: <Overview />, siting: <Siting />, wards: <Wards />, hospitals: <Hospitals />, capability: <Capability />, algorithms: <Algorithms />, report: <Report />, assumptions: <Suspense fallback={<Skeleton className="h-96 rounded-[1.75rem]" />}><Assumptions /></Suspense> }[page];
+  return { overview: <Overview />, siting: <Siting />, wards: <Wards />, hospitals: <Hospitals />, capability: <Capability />, algorithms: <Algorithms />, report: <Report />, assumptions: <Assumptions /> }[page];
 }
 
 export default function App() {
