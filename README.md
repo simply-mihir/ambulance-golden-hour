@@ -17,9 +17,8 @@ Both run the committed snapshot, so what you see is what a fresh clone produces.
   capability views), so a cold start answers them from disk in milliseconds at about 290 MB. Other combinations are
   computed on demand, one at a time. After changing code, configuration or data, run
   `python -m scripts.precompute_responses` (about 12 minutes) and commit the result; a test fails until you do, and
-  stale files switch themselves off rather than serve wrong numbers. An external cron job (cron-job.org) pings `/health` every 10 minutes so it does not sleep,
-  with the GitHub workflow ([keepalive.yml](.github/workflows/keepalive.yml)) as a backup (GitHub disables scheduled
-  workflows after 60 days without repo activity). The Streamlit app is pinged every 3 hours the same way; Streamlit
+  stale files switch themselves off rather than serve wrong numbers. An external cron job (cron-job.org) pings `/health` every 10 minutes so it does not sleep.
+  The Streamlit app is pinged every 3 hours the same way; Streamlit
   Cloud may still hibernate an app that nobody opens in a browser, and one click on its wake button restores it. A setting combination nobody has opened yet is computed on demand, which can take one to
   two minutes the first time and is instant after that.
 - Streamlit Community Cloud hibernates an app after about 12 idle hours; click the wake button on the page.
@@ -98,7 +97,7 @@ then open `http://127.0.0.1:8000/app/`.
   `dashboard/streamlit_app.py`.
 - *API and React dashboard:* on render.com choose New, then Blueprint, and point it at the repository; `render.yaml`
   creates one free Docker web service. Render does not redeploy on push here: use Manual Deploy, then Deploy latest
-  commit. Change the URL in `.github/workflows/keepalive.yml` to your service so the instance stays awake.
+  commit. Point an external cron job (for example cron-job.org) at your service's `/health` every 10 minutes so the instance stays awake.
 - Hugging Face Docker Spaces need a paid plan, and the API needs more than 512 MB without low-memory mode.
 
 **Tests.** `pytest` runs the Python suite of 49 tests (algorithms, siting, capability model, compact graph, API contract). `cd web-app && npx playwright test`
