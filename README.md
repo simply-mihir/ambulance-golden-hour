@@ -12,8 +12,10 @@ An interactive geospatial routing and facility-location system that identifies *
 Both run the committed snapshot, so what you see is what a fresh clone produces. Free hosting has limits worth knowing:
 
 - The Render instance has 512 MB and a fraction of a CPU. Each page's default view is prepared at startup (ready about
-  3 minutes after a deploy) and a scheduled workflow ([keepalive.yml](.github/workflows/keepalive.yml)) pings it every 10
-  minutes so it does not sleep. A setting combination nobody has opened yet is computed on demand, which can take one to
+  3 minutes after a deploy). An external cron job (cron-job.org) pings `/health` every 10 minutes so it does not sleep,
+  with the GitHub workflow ([keepalive.yml](.github/workflows/keepalive.yml)) as a backup (GitHub disables scheduled
+  workflows after 60 days without repo activity). The Streamlit app is pinged every 3 hours the same way; Streamlit
+  Cloud may still hibernate an app that nobody opens in a browser, and one click on its wake button restores it. A setting combination nobody has opened yet is computed on demand, which can take one to
   two minutes the first time and is instant after that.
 - Streamlit Community Cloud hibernates an app after about 12 idle hours; click the wake button on the page.
 - The hospital-capability results are a range until the remaining hospitals are verified (see
