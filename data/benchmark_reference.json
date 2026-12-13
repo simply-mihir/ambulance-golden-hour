@@ -4,19 +4,19 @@
   "graph_nodes": 274317,
   "graph_edges": 676760,
   "validation_mismatches": 0,
-  "dijkstra_median_ms": 944.127,
-  "astar_median_ms": 101.345,
+  "dijkstra_median_ms": 1284.591,
+  "astar_median_ms": 152.338,
   "dijkstra_mean_nodes": 124193.5,
   "astar_mean_nodes": 16619.3,
   "dijkstra_mean_edges": 312272.4,
   "astar_mean_edges": 22156.8,
-  "astar_median_speedup": 4.02,
+  "astar_median_speedup": 4.16,
   "speedup_distribution": {
-    "p10": 2.43,
-    "p25": 2.97,
-    "p50": 4.03,
-    "p75": 9.76,
-    "p90": 22.28
+    "p10": 2.66,
+    "p25": 3.22,
+    "p50": 4.44,
+    "p75": 9.24,
+    "p90": 24.22
   },
   "checks": [
     {
@@ -44,5 +44,5 @@
       "passed": true
     }
   ],
-  "timestamp": "2026-12-12T09:20:19Z"
+  "timestamp": "2026-12-13T12:54:45Z"
 }

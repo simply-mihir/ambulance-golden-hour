@@ -2,12 +2,30 @@
 
 An interactive geospatial routing and facility-location system that identifies **emergency road-access gaps** across Bengaluru's road network (a 25 km study area) and recommends optimal locations for **$k$ new ambulance stations** using custom graph algorithms.
 
+## Live demo
+
+| Dashboard | Link | Hosted on |
+|---|---|---|
+| React dashboard and API | https://goldenhour-api-o4lb.onrender.com/app/ | Render, free plan |
+| Streamlit dashboard | https://goldenhour-bengaluru.streamlit.app | Streamlit Community Cloud |
+
+Both run the committed snapshot, so what you see is what a fresh clone produces. Free hosting has limits worth knowing:
+
+- The Render instance has 512 MB and a fraction of a CPU. Each page's default view is prepared at startup (ready about
+  3 minutes after a deploy) and a scheduled workflow ([keepalive.yml](.github/workflows/keepalive.yml)) pings it every 10
+  minutes so it does not sleep. A setting combination nobody has opened yet is computed on demand, which can take one to
+  two minutes the first time and is instant after that.
+- Streamlit Community Cloud hibernates an app after about 12 idle hours; click the wake button on the page.
+- The hospital-capability results are a range until a verified capability list is supplied (see
+  [Which hospital can treat which emergency](#which-hospital-can-treat-which-emergency)).
+
 ## Core Algorithms (Implemented from Scratch, Zero `heapq`)
 - **Indexed Binary Min-Heap** ([src/algorithms/min_heap.py](src/algorithms/min_heap.py)) — array-backed indexed heap with O(log n) `push`, `pop_min`, and `decrease_key`.
 - **Dijkstra's Algorithm & A\*** ([src/algorithms/shortest_path.py](src/algorithms/shortest_path.py)) — point-to-point shortest-time routing with an admissible Haversine travel-time heuristic, edge-length tracking, and node/edge instrumentation.
 - **Multi-Source Dijkstra** ([src/algorithms/multi_source.py](src/algorithms/multi_source.py)) — simultaneous wave expansion from all existing hospitals/stations to compute city-wide response times and catchments.
 - **Population-Weighted Analytics** ([src/algorithms/analytics.py](src/algorithms/analytics.py)) — population-weighted mean, median, p90, 4-tier travel-time bands (`0-10`, `10-20`, `20-30`, `30+`), ward rankings, and hospital catchments.
 - **Station siting** ([src/algorithms/station_placement.py](src/algorithms/station_placement.py)) — lazy-greedy (CELF) maximum coverage, then a 1-swap local search that escapes greedy's classic traps, and a **certified upper bound** on the best possible coverage over the same candidates (so every plan reports "at least X% of optimal"). An optional **equity-weighted** objective up-weights people in poorly covered wards. Gains are always reported in real people.
+- **Compact road graph** ([src/algorithms/graph.py](src/algorithms/graph.py)) — the 677k-edge network is stored in flat arrays (CSR) with the same interface and edge order as the dict graph, cutting its memory from about 430 MB to 115 MB with identical results (a test compares the two edge for edge).
 - **Offline Benchmark Suite** ([scripts/benchmark_algorithms.py](scripts/benchmark_algorithms.py)) — compares custom Dijkstra, custom A*, and NetworkX reference shortest paths across random OD queries.
 
 ## 7-Page Dashboard (`http://127.0.0.1:8000`)
@@ -26,14 +44,14 @@ An interactive geospatial routing and facility-location system that identifies *
   dark-and-light analytics layout (Vite, React, TypeScript, Tailwind v4, Framer Motion, Phosphor icons,
   Leaflet; Geist fonts). A grey map with red demand blobs sits behind frosted stat cards, with a ward table,
   travel-time chart, station siting with the optimality certificate, hospital catchments, a live route finder
-  and the study write-ups. It also has a **shareable link** to any exact view (settings live in the URL), a
+  and the study write-ups. A **Capability** page shows which hospitals can treat each emergency type. It also has a **shareable link** to any exact view (settings live in the URL), a
   synchronised **before / after** map, a **dispatch-delay** control, **dark mode**, keyboard-operable charts and a
   one-page **Report** that prints or saves as a PDF. The built bundle is committed in `web-app/dist`; to change it run
   `cd web-app && npm install && npm run build` (`npm run dev` proxies `/api` to port 8000).
 - **Streamlit dashboard** (`streamlit run dashboard/streamlit_app.py`): a second front end over the same
   `CityService`, so every figure matches. Pages: overview, coverage map, station siting (with optimality
   certificate and fairness table), wards and equity, hospitals, algorithms with a live route finder, and an
-  assumptions page that embeds the sensitivity and robustness studies.
+  emergency-capability page, and an assumptions page that embeds the sensitivity and robustness studies.
 
 ## Quickstart (Python 3.11+)
 
@@ -42,7 +60,7 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 
-pytest                                  # correctness, acceptance and API tests
+pytest                                  # 49 correctness, acceptance, capability and API tests
 python -m scripts.benchmark_algorithms  # stored results shown on the Algorithms page
 python -m scripts.precompute            # headline metrics + data/processed artifacts
 uvicorn src.api.app:app --host 127.0.0.1 --port 8000
@@ -50,8 +68,8 @@ uvicorn src.api.app:app --host 127.0.0.1 --port 8000
 
 The repository ships a compact road-network snapshot ([data/snapshot](data/snapshot), 9 MB,
 OpenStreetMap extract) and the population and ward files, so a fresh clone needs **no downloads**. The
-first start builds the processed dataset in about a minute and peaks near 1 GB of RAM; later starts load a
-cache, and the API pre-builds the plans for every target and scenario in the background so switching a
+first start loads the network and builds landmarks in about 10 seconds and uses roughly 350 MB of RAM; the API
+pre-builds the plans for every target and scenario in the background (memory grows to roughly 800 MB or more as they are cached) so switching a
 control does not wait on a cold plan. To refresh from live OpenStreetMap run `python -m scripts.build_snapshot` (about 3 minutes once OSM
 responses are cached, 30+ minutes cold). If the snapshot is deleted and Overpass is unreachable the loader stops
 with an error; it never silently substitutes made-up roads.
@@ -61,17 +79,25 @@ pip install -r requirements.txt
 streamlit run dashboard/streamlit_app.py      # Streamlit dashboard on :8501
 ```
 
-**Small hosts** (512 MB): the road network is held in flat arrays (about 115 MB instead of 430 MB) and `GOLDENHOUR_LOW_MEMORY=1`
-(set in the Dockerfile and `render.yaml`) caps result caches and skips background pre-computation; the API then idles near
+**Small hosts** (512 MB): set `GOLDENHOUR_LOW_MEMORY=1` (the Dockerfile and `render.yaml` do). It caps the result caches
+and, instead of pre-building every combination, requests each page's default view once at startup; the API then idles near
 320 MB and peaks near 390 MB, with identical results.
 
 **Docker** (API and React dashboard, no downloads): `docker build -t goldenhour . && docker run -p 8000:8000 goldenhour`,
 then open `http://127.0.0.1:8000/app/`.
 
-**Tests.** `pytest` runs the Python suite (algorithms, siting, API contract). `cd web-app && npx playwright test`
+**Deploying your own copy (free).**
+- *Streamlit:* sign in at share.streamlit.io with GitHub, choose this repository, branch `main`, file
+  `dashboard/streamlit_app.py`.
+- *API and React dashboard:* on render.com choose New, then Blueprint, and point it at the repository; `render.yaml`
+  creates one free Docker web service. Render does not redeploy on push here: use Manual Deploy, then Deploy latest
+  commit. Change the URL in `.github/workflows/keepalive.yml` to your service so the instance stays awake.
+- Hugging Face Docker Spaces need a paid plan, and the API needs more than 512 MB without low-memory mode.
+
+**Tests.** `pytest` runs the Python suite of 49 tests (algorithms, siting, capability model, compact graph, API contract). `cd web-app && npx playwright test`
 drives the real dashboard in a browser (every page, shareable links, dispatch delay, dark mode, keyboard charts,
 tooltip escaping, CSV safety); locally add `PW_CHANNEL=chrome PW_PYTHON=/path/to/.venv/bin/python` to use an
-installed Chrome. GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs both on every push.
+installed Chrome (15 browser tests). GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs both on every push.
 
 **Your own data for the three biggest assumptions.** Each is an input, not a guess baked into the code:
 
@@ -90,7 +116,9 @@ installed Chrome. GitHub Actions ([.github/workflows/ci.yml](.github/workflows/c
   [src/algorithms/analytics.py](src/algorithms/analytics.py) turns call volume, job length and fleet size into that
   probability.
 
-**Which hospital can treat which emergency.** The **Capability** page (and `/api/v1/capability/*`) answers the
+### Which hospital can treat which emergency
+
+The **Capability** page (and `/api/v1/capability/*`) answers the
 question for six emergency types: any acute emergency, major trauma, heart attack, stroke, childbirth and child
 emergency. Each hospital's services are graded by evidence (`confirmed` curated file, `tagged` OpenStreetMap,
 `name`, `probable` large hospital), the Evidence control shows how the answer moves as weaker evidence is dropped,
@@ -159,7 +187,7 @@ delay can be set in the dashboards; it shortens the travel budget minute for min
   keep 90% of each scenario's best gain on average (worst 65%).
 
 Benchmark on the full graph (274k nodes, 40 random queries): A* with ALT landmarks expands about 16.6k nodes
-per query against 124k for Dijkstra, a median 4.0x speedup, with 0 cost mismatches against
+per query against 124k for Dijkstra, a median 4.2x speedup, with 0 cost mismatches against
 Dijkstra and NetworkX.
 
 See [docs/case_study.md](docs/case_study.md) for the case-study write-up (problem, method, results,
