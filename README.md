@@ -11,8 +11,13 @@ An interactive geospatial routing and facility-location system that identifies *
 
 Both run the committed snapshot, so what you see is what a fresh clone produces. Free hosting has limits worth knowing:
 
-- The Render instance has 512 MB and a fraction of a CPU. Each page's default view is prepared at startup (ready about
-  3 minutes after a deploy). An external cron job (cron-job.org) pings `/health` every 10 minutes so it does not sleep,
+- The Render instance has 512 MB and a fraction of a CPU. Computing the default views there used to exceed the memory
+  limit (Render restarted the instance every 10 to 20 minutes and wiped its caches). Those views are now precomputed
+  and committed in `data/precomputed/` (every travel-time target and traffic scenario, 0 or 3 new stations, all
+  capability views), so a cold start answers them from disk in milliseconds at about 290 MB. Other combinations are
+  computed on demand, one at a time. After changing code, configuration or data, run
+  `python -m scripts.precompute_responses` (about 12 minutes) and commit the result; a test fails until you do, and
+  stale files switch themselves off rather than serve wrong numbers. An external cron job (cron-job.org) pings `/health` every 10 minutes so it does not sleep,
   with the GitHub workflow ([keepalive.yml](.github/workflows/keepalive.yml)) as a backup (GitHub disables scheduled
   workflows after 60 days without repo activity). The Streamlit app is pinged every 3 hours the same way; Streamlit
   Cloud may still hibernate an app that nobody opens in a browser, and one click on its wake button restores it. A setting combination nobody has opened yet is computed on demand, which can take one to

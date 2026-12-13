@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import gzip
 import json
 import os
 import math
@@ -13,7 +15,7 @@ from typing import Any, Literal
 from fastapi import FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from scripts.benchmark_algorithms import BENCHMARK_FILE, run_benchmark
@@ -34,6 +36,7 @@ from src.data.capability import (
     CAPABILITY_LABELS, EMERGENCIES, EVIDENCE, NON_EMERGENCY, Profile, build_profiles,
 )
 from src.data.city_loader import CityDataset, load_bengaluru_dataset
+from src.api import precomputed
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 
@@ -1166,6 +1169,8 @@ async def lifespan(_: FastAPI):
     cfg = load_config()
     def warm() -> None:
         service.dataset.graph.nearest_node(*cfg["city"]["center"])  # builds the spatial index
+        if _STORE.enabled_for(service.dataset) and not os.environ.get("GOLDENHOUR_WARM_ANYWAY"):
+            return  # the default views are precomputed: nothing to warm, memory stays low
         d_t, d_s = cfg["coverage"]["default_threshold_min"], cfg["coverage"]["default_scenario"]
         service.overview_v1(d_t, 3, None, d_s, "underserved_population", 1000.0)
         if LOW_MEMORY:
@@ -1200,6 +1205,44 @@ def _check_city(city: str | None) -> None:
         raise APIError(404, "CITY_NOT_FOUND", f"Unknown city '{city}'", {"available": [known]})
 
 
+_STORE = precomputed.Store()
+_query_names: dict[str, set[str]] = {}
+# Slow endpoints: on a small host they run one at a time so two of them never hold their working memory together.
+_HEAVY = ("/api/v1/overview", "/api/v1/coverage/cells", "/api/v1/wards", "/api/v1/optimize",
+          "/api/v1/optimization/curve", "/api/v1/capability/coverage", "/api/v1/route")
+_heavy_gate = asyncio.Semaphore(1)
+
+
+def _declared_query_names(path: str) -> set[str] | None:
+    """Query parameters the route for this path reads (anything else cannot change the answer)."""
+    if path not in _query_names:
+        names: set[str] | None = None
+        for r in app.routes:
+            if getattr(r, "path", None) == path and "GET" in getattr(r, "methods", ()):
+                names = {p.alias for p in r.dependant.query_params}
+        _query_names[path] = names
+    return _query_names[path]
+
+
+def _stored_response(request: Request) -> Response | None:
+    """The precomputed answer for this exact request, if one was stored for the current code and data."""
+    if request.method != "GET" or os.environ.get("GOLDENHOUR_NO_PRECOMPUTED"):
+        return None
+    path = request.url.path
+    names = _declared_query_names(path)
+    if names is None:
+        return None
+    if not _STORE.enabled_for(get_service().dataset):
+        return None
+    body = _STORE.get(precomputed.canonical_key(path, dict(request.query_params), names))
+    if body is None:
+        return None
+    headers = {"X-Precomputed": "1", "Cache-Control": "public, max-age=300"}
+    if "gzip" in request.headers.get("accept-encoding", ""):
+        return Response(body, media_type="application/json", headers={**headers, "Content-Encoding": "gzip"})
+    return Response(gzip.decompress(body), media_type="application/json", headers=headers)
+
+
 @app.middleware("http")
 async def city_guard(request: Request, call_next):
     if request.url.path.startswith("/api/v1/"):
@@ -1207,6 +1250,12 @@ async def city_guard(request: Request, call_next):
             _check_city(request.query_params.get("city"))
         except APIError as exc:
             return await api_error_handler(request, exc)
+        stored = _stored_response(request)
+        if stored is not None:
+            return stored
+        if LOW_MEMORY and request.url.path in _HEAVY:
+            async with _heavy_gate:
+                return await call_next(request)
     return await call_next(request)
 
 
