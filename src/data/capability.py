@@ -95,6 +95,18 @@ class Profile:
     capabilities: dict[str, str] = field(default_factory=dict)      # capability -> evidence level
     reasons: list[str] = field(default_factory=list)
 
+    def is_verified(self) -> bool:
+        """True when at least one capability was confirmed from a source (the curated file)."""
+        return any(ev == "confirmed" for ev in self.capabilities.values())
+
+    def notice(self) -> str | None:
+        """Plain-language warning shown beside a hospital whose services or hours are not confirmed."""
+        if not self.is_verified():
+            return "Not verified: services and emergency opening hours are unconfirmed. Call the hospital before travelling."
+        if self.capabilities.get("ed") != "confirmed":
+            return "Emergency opening hours are not confirmed. Call the hospital before travelling."
+        return None
+
     def has(self, cap: str, min_rank: int) -> bool:
         return RANK.get(self.capabilities.get(cap, ""), 0) >= min_rank
 

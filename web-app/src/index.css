@@ -17,6 +17,7 @@
   --color-accent-deep: #521b1a;
   --color-rose: #ca9396;
   --color-ok: #80a756;
+  --color-warn: #d4a24c;
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 }
 

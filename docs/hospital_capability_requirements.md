@@ -116,6 +116,7 @@ for people.
 
 ## 6. Limits that remain
 
+- **Unverified hospitals are flagged to the user.** Every hospital with no confirmed capability shows "Not verified: services and emergency opening hours are unconfirmed. Call the hospital before travelling." in all dashboards and in the API (`verified`, `notice` fields); a hospital confirmed except for its emergency hours shows a shorter warning. 66 of 82 hospitals carry a notice today.
 - Capability is graded evidence, not a clinical certification. The `confirmed` level reflects what hospitals say about
   themselves on their own websites, which can be out of date or promotional; names are keywords, and a brand-based
   "large hospital" assumption can be wrong either way.

@@ -74,12 +74,12 @@ export interface CapabilityCoverage {
 }
 export interface CapabilityHospital {
   id: string; name: string; lat: number; lon: number; facility_class: string; capable: boolean; missing: string[];
-  capabilities: Record<string, Evidence>; treats: Record<Emergency, boolean>; reasons: string[];
+  capabilities: Record<string, Evidence>; treats: Record<Emergency, boolean>; reasons: string[]; verified: boolean; notice: string | null;
 }
 export interface CapabilityCheck {
   label: string; verdict: string; extra_minutes: number | null; missing_at_nearest: string[];
-  nearest_any: { name: string; minutes: number; facility_class: string } | null;
-  nearest_capable: { name: string; minutes: number; facility_class: string } | null;
+  nearest_any: { name: string; minutes: number; facility_class: string; verified: boolean; notice: string | null } | null;
+  nearest_capable: { name: string; minutes: number; facility_class: string; verified: boolean; notice: string | null } | null;
   alternatives: { id: string; name: string; lat: number; lon: number; minutes: number }[];
 }
 export interface HospitalPin { id: string; name: string; lat: number; lon: number }

@@ -347,11 +347,12 @@ def page_capability() -> None:
     st.markdown("**How much the answer depends on evidence**")
     st.dataframe(pd.DataFrame([{"Emergency": r["label"], **{lv: r["by_evidence_pct"][lv] for lv in meta["evidence_levels"]}} for r in cov["emergencies"]]),
                  hide_index=True, width="stretch")
+    st.caption("Hospitals marked as not verified have no confirmed source for their services or emergency hours: call before travelling.")
     st.caption("A wide spread means the hospital list is not verified enough to be precise. Supply a curated capability file (config capability.curated_csv) to narrow it.")
     rows = svc.capability_hospitals(emergency, evidence)["hospitals"]
     st.markdown(f"**Who can treat: {labels[emergency].lower()}**")
     st.dataframe(pd.DataFrame([{"Hospital": r["name"], "Can treat": "yes" if r["capable"] else "no", "Kind": r["facility_class"].replace("_", " "),
-                                "Missing": "; ".join(r["missing"]), "Capabilities": ", ".join(f"{c} ({e})" for c, e in r["capabilities"].items())} for r in rows]),
+                                "Missing": "; ".join(r["missing"]), "Verification": r["notice"] or "Verified", "Capabilities": ", ".join(f"{c} ({e})" for c, e in r["capabilities"].items())} for r in rows]),
                  hide_index=True, width="stretch")
     with st.expander(f"{len(cov['excluded_facilities'])} listed facilities cannot receive an emergency patient and are left out"):
         st.write(", ".join(f"{f['name']} ({f['class'].replace('_', ' ')})" for f in cov["excluded_facilities"]))
@@ -365,6 +366,10 @@ def page_capability() -> None:
         if chk["nearest_any"] and chk["nearest_capable"]:
             st.write(f"Nearest of any kind: **{chk['nearest_any']['name']}** ({chk['nearest_any']['minutes']} min). "
                      f"Nearest that can treat: **{chk['nearest_capable']['name']}** ({chk['nearest_capable']['minutes']} min).")
+        for k in ("nearest_capable", "nearest_any"):
+            x = chk.get(k)
+            if x and x.get("notice") and not (k == "nearest_any" and chk["nearest_capable"] and x["name"] == chk["nearest_capable"]["name"]):
+                st.warning(f"{x['name']}: {x['notice']}")
     except Exception as exc:  # outside the network
         st.warning(str(getattr(exc, "message", exc)))
 

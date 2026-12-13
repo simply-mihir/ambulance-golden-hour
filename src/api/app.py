@@ -447,6 +447,7 @@ class CityService:
                 "capable": pr.can_treat(emergency, level), "missing": pr.missing(emergency, level),
                 "capabilities": {CAPABILITY_LABELS[c]: ev for c, ev in pr.capabilities.items()},
                 "treats": {k: pr.can_treat(k, level) for k in EMERGENCIES}, "reasons": pr.reasons,
+                "verified": pr.is_verified(), "notice": pr.notice(),
             })
         rows.sort(key=lambda r: (not r["capable"], r["name"]))
         return {"emergency": emergency, "min_evidence": level, "hospitals": rows, "count": sum(r["capable"] for r in rows)}
@@ -474,7 +475,8 @@ class CityService:
 
         def row(m: float, h: Any) -> dict[str, Any]:
             return {"id": h.id, "name": h.name, "lat": h.lat, "lon": h.lon, "minutes": m,
-                    "facility_class": self.profiles[h.id].facility_class}
+                    "facility_class": self.profiles[h.id].facility_class,
+                    "verified": self.profiles[h.id].is_verified(), "notice": self.profiles[h.id].notice()}
 
         nearest_any = row(*timed[0]) if timed else None
         nearest_capable = row(*capable[0]) if capable else None

@@ -72,3 +72,14 @@ def test_curated_row_ignored_when_name_no_longer_matches(tmp_path):
     h = SimpleNamespace(id="H1", name="Different Hospital")
     p = build_profiles([h], None, f)["H1"]
     assert "cath_lab" not in p.capabilities
+
+
+def test_unverified_hospital_carries_a_notice():
+    from src.data.capability import classify
+
+    unverified = classify("X1", "Big General Hospital", None, None)
+    assert not unverified.is_verified() and "Not verified" in unverified.notice()
+    partial = classify("X2", "Heart Clinic Hospital", None, {"X2": {"cardiology"}})
+    assert partial.is_verified() and "opening hours are not confirmed" in partial.notice()
+    full = classify("X3", "Some Hospital", None, {"X3": {"ed", "cardiology"}})
+    assert full.notice() is None

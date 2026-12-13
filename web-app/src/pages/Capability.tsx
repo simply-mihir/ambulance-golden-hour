@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { CheckCircle, MapPinArea, XCircle } from "@phosphor-icons/react";
+import { CheckCircle, MapPinArea, Warning, XCircle } from "@phosphor-icons/react";
 import { useMemo, useState } from "react";
 import { CoverageMap } from "../components/CoverageMap";
 import { CountUp, Empty, ErrorNote, Segmented, Skeleton, Spot, spring } from "../components/ui";
@@ -74,6 +74,11 @@ export function Capability() {
                   <div><dt className="text-[11px] uppercase tracking-wider text-white/45">Nearest of any kind</dt><dd className="mt-0.5">{check.data.nearest_any?.name ?? "none in range"} <span className="num text-white/55">{check.data.nearest_any ? `${check.data.nearest_any.minutes} min` : ""}</span></dd></div>
                   <div><dt className="text-[11px] uppercase tracking-wider text-white/45">Nearest that can treat</dt><dd className="mt-0.5">{check.data.nearest_capable?.name ?? "none within 60 min"} <span className="num text-white/55">{check.data.nearest_capable ? `${check.data.nearest_capable.minutes} min` : ""}</span></dd></div>
                 </dl>
+                {[check.data.nearest_capable, check.data.nearest_any].filter((x, i, arr) => x && x.notice && arr.findIndex((y) => y?.name === x.name) === i).map((x) => (
+                  <p key={x!.name} className="mt-2 flex items-start gap-1.5 text-xs text-warn" role="note">
+                    <Warning size={13} weight="fill" className="mt-px shrink-0" aria-hidden="true" /><span><strong className="font-medium">{x!.name}:</strong> {x!.notice}</span>
+                  </p>
+                ))}
                 {check.data.missing_at_nearest.length > 0 && <p className="mt-2 text-xs text-white/55">Missing at the nearest: {check.data.missing_at_nearest.join("; ")}.</p>}
               </motion.div>
             )}
@@ -151,6 +156,11 @@ export function Capability() {
                   {h.facility_class.replace("_", " ")}
                   {!h.capable && h.missing.length > 0 && <> &middot; missing: {h.missing.join("; ")}</>}
                 </p>
+                {h.notice && (
+                  <p className="mt-1 flex items-start gap-1.5 text-xs text-warn" role="note">
+                    <Warning size={13} weight="fill" className="mt-px shrink-0" aria-hidden="true" />{h.notice}
+                  </p>
+                )}
                 {Object.keys(h.capabilities).length > 0 && (
                   <p className="mt-1 flex flex-wrap gap-1">
                     {Object.entries(h.capabilities).map(([c, ev]) => (
