@@ -103,6 +103,15 @@ public site lists Kerala centres only, and the government hospitals have no usab
 unverified. Two guessed web addresses belonged to other organisations or had been taken over by a spam site, and were
 discarded. Fortis blocks automated fetching, so its pages were read in a browser.
 
+**Reviews and forums were tried for the 12 unverified hospitals (2026-12-13) and added nothing usable.** Reddit could not be
+opened from the research tooling and Google reviews are not reachable by it; web search returned only directory pages
+(Bajaj Finserv Health, Practo, Hexahealth, myUpchar and ESI-style listings) and a complaints site. Those pages mostly
+repeat the hospital's own marketing, differ from each other on phone numbers and hours, show "no reviews yet" for
+Gurushree, Radhakrishna, Vanivilas and Dasappa, and say nothing about emergency, stroke or delivery capability. The one
+service claim found, a cath lab at Bhagwan Mahaveer Jain (Hexahealth listing), is an aggregator echo of the hospital's
+marketing and was not recorded. Patient reviews describe experience, not whether a service exists or runs at night, so
+they would not move a hospital to `confirmed` even if found. These 12 stay unverified and flagged.
+
 Every hospital without a confirmed source shows a "not verified, call before travelling" notice in the dashboards and API.
 
 **What would finish it.** A phone call to each of the 12 hospitals with nothing official, to the Manipal branches for
