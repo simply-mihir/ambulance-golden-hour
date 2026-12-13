@@ -78,9 +78,10 @@ and the benchmark, which report zero cost mismatches.
   fragile across scenarios (the same site is re-chosen in 20 to 40% of scenarios), but the coverage gain is not
   (90% of the best gain is kept on average).
 - Proposed stations are ambulance bases, so they do not change *hospital access*.
-- Whether a hospital can treat a given emergency is graded by evidence, not certified: OSM states a speciality for 15 of 96
-  hospitals. The result is a range (heart attacks: 5.6% to 76% of people near a capable hospital, depending on how much
-  inference is accepted). See [hospital_capability_requirements.md](hospital_capability_requirements.md).
+- Whether a hospital can treat a given emergency is graded by evidence, not certified. For heart attacks, 17 of the 26
+  candidate hospitals were confirmed from their own websites (nine have no official evidence), giving a range of 52.4% to
+  76.2% of people near a capable hospital depending on how much inference is accepted; the other emergency types have not
+  been researched. See [hospital_capability_requirements.md](hospital_capability_requirements.md).
 - Dispatch delay and the busy share are single numbers you set, not distributions. Ambulance availability is modelled as
   "nearest base busy, so use the next-nearest" with independent bases; queues and simultaneous calls are not simulated.
 - Peak traffic is an assumed multiplier until observed trips are supplied: `scripts/calibrate_traffic.py` then adds a

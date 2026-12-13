@@ -80,8 +80,8 @@ peak = 1.35
 [capability]
 # Tags collected by scripts/fetch_capability_tags.py (OpenStreetMap healthcare:speciality and friends).
 osm_tags_csv = "data/capability/osm_tags.csv"
-# Optional curated file: hospital_id,capabilities (e.g. "ed;cath_lab;-neurology"). Confirms or removes a capability.
-curated_csv = ""
+# Verified capabilities with sources: hospital_id,capabilities (e.g. "ed;cath_lab;-neurology"). Confirms or removes a capability.
+curated_csv = "data/capability/curated.csv"
 # Weakest evidence that still counts: confirmed | tagged | name | probable.
 min_evidence = "probable"
 # Leave labs, dental, eye, cosmetic, oncology and primary-care facilities out of the ambulance network.

@@ -16,7 +16,7 @@ Both run the committed snapshot, so what you see is what a fresh clone produces.
   minutes so it does not sleep. A setting combination nobody has opened yet is computed on demand, which can take one to
   two minutes the first time and is instant after that.
 - Streamlit Community Cloud hibernates an app after about 12 idle hours; click the wake button on the page.
-- The hospital-capability results are a range until a verified capability list is supplied (see
+- The hospital-capability results are a range until the remaining hospitals are verified (see
   [Which hospital can treat which emergency](#which-hospital-can-treat-which-emergency)).
 
 ## Core Algorithms (Implemented from Scratch, Zero `heapq`)
@@ -123,10 +123,13 @@ question for six emergency types: any acute emergency, major trauma, heart attac
 emergency. Each hospital's services are graded by evidence (`confirmed` curated file, `tagged` OpenStreetMap,
 `name`, `probable` large hospital), the Evidence control shows how the answer moves as weaker evidence is dropped,
 and a map click compares the nearest hospital with the nearest one that can actually treat the emergency. OSM
-carries a speciality for only 15 of 96 hospitals, so the result is a range (heart attacks: 5.6% of people near a
-known-capable hospital counting names and tags, 76% if large hospitals are assumed capable) until a verified list is
-supplied via `capability.curated_csv` (template in [data/templates](data/templates)). The full requirements, what
-is built, and what needs data are in
+carries a speciality for only 15 of 96 hospitals, so the 26 hospitals that could treat heart attacks were checked
+against their own websites on 2026-12-13 and 17 are recorded as `confirmed`, each with source URLs, in
+[data/capability/curated.csv](data/capability/curated.csv); nine have no official evidence and stay unverified
+([worksheet](data/templates/heart_attack_verification_worksheet.csv)). The result is still a range, but a narrower one:
+52.4% of people live within 10 minutes (peak) of a hospital whose heart-care claim is confirmed, and 76.2% if every large
+hospital is assumed capable (before verification the lower figure was 5.6%). The other emergency types have not been
+researched yet. The full requirements, method, per-hospital results and limits are in
 [docs/hospital_capability_requirements.md](docs/hospital_capability_requirements.md).
 
 **Another city.** `python -m scripts.new_city mysuru "Mysuru" 12.2958 76.6394 --radius-km 12` writes

@@ -46,3 +46,29 @@ def test_specialist_hospital_not_widened_by_general_tag():
     assert p.can_treat("obstetric", "probable")
     assert not p.can_treat("cardiac", "probable")
     assert not p.can_treat("trauma", "probable")
+
+
+def test_shipped_curated_file_is_consistent():
+    """Every curated row names a real hospital, uses valid tokens and carries a source and date."""
+    import csv
+    from src.config import ROOT
+    from src.data.capability import CAPABILITIES
+
+    snapshot = {r["id"]: r["name"] for r in csv.DictReader(open(ROOT / "data/snapshot/hospitals.csv", encoding="utf-8"))}
+    rows = list(csv.DictReader(open(ROOT / "data/capability/curated.csv", encoding="utf-8")))
+    assert rows
+    for r in rows:
+        assert snapshot[r["hospital_id"]] == r["name"], r["hospital_id"]
+        assert r["source_urls"].startswith("http") and r["accessed"]
+        assert all(t.lstrip("-") in CAPABILITIES for t in r["capabilities"].split(";"))
+
+
+def test_curated_row_ignored_when_name_no_longer_matches(tmp_path):
+    from types import SimpleNamespace
+    from src.data.capability import build_profiles
+
+    f = tmp_path / "c.csv"
+    f.write_text("hospital_id,name,capabilities\nH1,Old Name Hospital,cath_lab\n", encoding="utf-8")
+    h = SimpleNamespace(id="H1", name="Different Hospital")
+    p = build_profiles([h], None, f)["H1"]
+    assert "cath_lab" not in p.capabilities

@@ -243,8 +243,20 @@ def read_osm_tags(path: Path | None) -> dict[str, dict[str, str]]:
         return {r["hospital_id"]: r for r in csv.DictReader(f)}
 
 
+def read_curated_names(path: Path | None) -> dict[str, str]:
+    """Hospital names recorded beside each curated row (used to catch ids that were reassigned)."""
+    if not path or not path.exists():
+        return {}
+    with path.open(newline="", encoding="utf-8") as f:
+        return {(r.get("hospital_id") or "").strip(): (r.get("name") or "").strip().lower() for r in csv.DictReader(f)}
+
+
 def build_profiles(hospitals: list, tags_path: Path | None, curated_path: Path | None) -> dict[str, Profile]:
     tags, curated = read_osm_tags(tags_path), read_curated(curated_path)
+    names = read_curated_names(curated_path)
+    # A curated row applies only while the id still names the same hospital (a name column is optional).
+    curated = {hid: toks for hid, toks in curated.items()
+               if not names.get(hid) or any(h.id == hid and h.name.strip().lower() == names[hid] for h in hospitals)}
     def tags_for(h) -> dict[str, str] | None:
         row = tags.get(h.id)
         # A tag row belongs to a hospital only if the names agree (ids can be reassigned when the list is rebuilt).
