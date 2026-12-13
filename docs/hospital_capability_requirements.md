@@ -36,10 +36,10 @@ Evidence is graded per hospital. Of the 82 hospitals left in the network, how ma
 
 | Emergency | confirmed | tagged | name | probable |
 |---|---:|---:|---:|---:|
-| Any acute emergency | 0 | 76 | 76 | 76 |
-| Major trauma | 0 | 4 | 5 | 26 |
-| Heart attack | 0 | 3 | 3 | 27 |
-| Stroke | 0 | 1 | 1 | 26 |
+| Any acute emergency | 0 | 75 | 75 | 75 |
+| Major trauma | 0 | 3 | 4 | 25 |
+| Heart attack | 0 | 3 | 3 | 26 |
+| Stroke | 0 | 1 | 1 | 25 |
 | Childbirth | 0 | 5 | 8 | 29 |
 | Child emergency | 0 | 6 | 8 | 29 |
 
@@ -48,9 +48,9 @@ Share of people within 10 minutes of a hospital that can treat (whole 25 km area
 | Emergency | tagged | name | probable |
 |---|---:|---:|---:|
 | Any acute emergency | 81.8% | 81.8% | 81.8% |
-| Major trauma | 11.6% | 18.8% | 76.0% |
+| Major trauma | 11.4% | 18.7% | 75.9% |
 | Heart attack | 5.6% | 5.6% | 76.2% |
-| Stroke | 0.5% | 0.5% | 76.2% |
+| Stroke | 0.5% | 0.5% | 76.1% |
 | Childbirth | 12.6% | 31.3% | 76.4% |
 | Child emergency | 12.8% | 28.6% | 76.6% |
 
@@ -93,8 +93,13 @@ Capabilities are `ed, surgery, orthopaedics, icu, blood_bank, cardiology, cath_l
 paediatrics, burns`. A leading `-` removes one. Hospital ids are in `data/snapshot/hospitals.csv`. Candidate sources
 to check for this list (not used by the project today): hospital websites and service pages, state health
 department or insurance-scheme empanelment lists that name specialities, accreditation directories, and a phone
-verification of the 10 to 20 hospitals that matter most for each emergency. Even confirming the 27 hospitals that
+verification of the 10 to 20 hospitals that matter most for each emergency. Even confirming the 26 hospitals that
 qualify at `probable` for heart attacks would replace the widest uncertainty in this table.
+
+`data/templates/heart_attack_verification_worksheet.csv` lists those 26 with the current basis for each (3 rest on
+name or OSM tag evidence, 23 on the large-hospital assumption) and empty columns for what to verify (cath lab or
+cardiology, 24-hour ED, source and date, then the capability tokens to copy into the curated file). It is a to-do list,
+not verified data: nothing in it counts as `confirmed` until it is entered in the curated file.
 
 ## 6. Limits that remain
 

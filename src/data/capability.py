@@ -194,7 +194,7 @@ def classify(hospital_id: str, name: str, tags: dict[str, str] | None = None,
         _put(caps, "paediatrics", "name")
 
     for t in spec:
-        if t in ("multi speciality", "multispeciality", "general"):
+        if t in ("multi speciality", "multispeciality", "general") and cls not in {"cardiac", "maternity", "children"}:
             _put(caps, "ed", "tagged")
             for c in ("surgery", "orthopaedics", "icu", "cardiology", "neurology", "obstetrics", "paediatrics"):
                 _put(caps, c, "probable")

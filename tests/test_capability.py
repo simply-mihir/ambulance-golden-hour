@@ -38,3 +38,11 @@ def test_osm_tags_and_curated_file_upgrade_or_remove_capability() -> None:
     assert confirmed.can_treat("cardiac", "confirmed") and not confirmed.can_treat("general", "probable")
     dental_but_curated = classify("X", "Smile Dental Clinic", None, {"X": {"ed", "surgery"}})
     assert dental_but_curated.can_treat("general", "confirmed")                                 # curated data overrides the name
+
+
+def test_specialist_hospital_not_widened_by_general_tag():
+    from src.data.capability import classify
+    p = classify("X", "Kinder Women's Hospital", {"healthcare:speciality": "gynaecology;general;surgery"})
+    assert p.can_treat("obstetric", "probable")
+    assert not p.can_treat("cardiac", "probable")
+    assert not p.can_treat("trauma", "probable")
