@@ -13,8 +13,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-import osmnx as ox
-
 from src.algorithms.graph import RoadGraph, haversine_meters
 from src.config import ROOT, load_config
 from src.data.wards import (
@@ -225,7 +223,7 @@ def load_bengaluru_dataset(force_refresh: bool = False) -> CityDataset:
     if roads.get("snapshot") and (_resolve(roads["snapshot"]) / "meta.json").exists():
         inputs.append((_resolve(roads["snapshot"]) / "meta.json").read_text(encoding="utf-8"))
     digest = hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()[:10]
-    cache_file = CACHE_DIR / f"{city['id']}_v3_{digest}.pkl"
+    cache_file = CACHE_DIR / f"{city['id']}_v4_{digest}.pkl"
 
     if cache_file.exists() and not force_refresh:
         with cache_file.open("rb") as f:
@@ -242,6 +240,8 @@ def load_bengaluru_dataset(force_refresh: bool = False) -> CityDataset:
     else:
         used_snapshot = False
         # 1. Download drivable road network from OpenStreetMap
+        import osmnx as ox  # heavy, and only needed when rebuilding from OpenStreetMap
+
         ox.settings.overpass_rate_limit = False
         ox.settings.requests_timeout = roads.get("overpass_timeout_s", 20)
         try:

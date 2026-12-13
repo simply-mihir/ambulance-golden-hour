@@ -147,13 +147,21 @@ def _validate_threshold(threshold_min: int) -> None:
         )
 
 
+# Small hosts (512 MB) cannot keep every result in memory: GOLDENHOUR_LOW_MEMORY=1 caps the caches.
+LOW_MEMORY = os.environ.get("GOLDENHOUR_LOW_MEMORY", "") not in ("", "0")
+
+
+def _cap(normal: int, low: int) -> int:
+    return low if LOW_MEMORY else normal
+
+
 def _memo(fn):
     """Cache a read-only service method per argument set (the dataset never changes)."""
     def wrapper(self, *args, **kwargs):
         cache = self.__dict__.setdefault("_memo_cache", {})
         key = (fn.__name__, args, tuple(sorted(kwargs.items())))
         if key not in cache:
-            if len(cache) >= 128:
+            if len(cache) >= _cap(128, 24):
                 cache.pop(next(iter(cache)))
             cache[key] = fn(self, *args, **kwargs)
         return cache[key]
@@ -271,6 +279,9 @@ class CityService:
         base_key = ("base", limit)
         with self._lock:
             if base_key not in cache:
+                if LOW_MEMORY:  # each base entry is two large dicts; keep only the latest
+                    for k in [k for k in cache if k[0] == "base"]:
+                        cache.pop(k)
                 cache[base_key] = two_nearest_dijkstra(
                     self.dataset.graph, self.hospital_nodes, max_time_seconds=float(limit)
                 )
@@ -334,7 +345,7 @@ class CityService:
             return self.reach_coverage
         extra = tuple(s.node_id for s in stations)
         if extra not in self._coverage_cache:
-            if len(self._coverage_cache) >= 64:
+            if len(self._coverage_cache) >= _cap(64, 2):
                 self._coverage_cache.pop(next(iter(self._coverage_cache)))
             self._coverage_cache[extra] = multi_source_dijkstra(
                 self.dataset.graph, self.hospital_nodes + list(extra)
@@ -373,7 +384,7 @@ class CityService:
         cache = self.__dict__.setdefault("_cap_cache", {})
         key = (nodes, limit)
         if key not in cache:
-            if len(cache) >= 64:
+            if len(cache) >= _cap(64, 3):
                 cache.pop(next(iter(cache)))
             cache[key] = (
                 multi_source_dijkstra(self.dataset.graph, list(nodes), max_time_seconds=float(limit), reverse=True).dist
@@ -1129,6 +1140,8 @@ async def lifespan(_: FastAPI):
         service.dataset.graph.nearest_node(*cfg["city"]["center"])  # builds the spatial index
         d_t, d_s = cfg["coverage"]["default_threshold_min"], cfg["coverage"]["default_scenario"]
         service.overview_v1(d_t, 3, None, d_s, "underserved_population", 1000.0)
+        if LOW_MEMORY:
+            return  # small host: stay within memory, compute other views on demand
         # Warm the busy-ambulance estimate too, so the first use of the Busy control is instant.
         for busy in (10, 20, 30):
             service.overview_v1(d_t, 3, "ambulance_reach", d_s, "underserved_population", 1000.0, busy)

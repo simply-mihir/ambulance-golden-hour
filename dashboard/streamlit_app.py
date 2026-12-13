@@ -79,6 +79,7 @@ with st.sidebar:
 args = dict(threshold_min=threshold, k=k, mode=mode, scenario=scenario,
             candidate_strategy=strategy, min_candidate_spacing_m=SPACING, busy_pct=busy)
 
+base_args = {k: v for k, v in args.copy().items() if k != "busy_pct"}  # only the overview models busy bases
 
 @st.cache_data(show_spinner=False)
 def _overview(**a):
@@ -185,12 +186,12 @@ def page_overview() -> None:
 def page_map() -> None:
     header("Coverage map", "Where the golden hour is missed",
            "Each dot is a cluster of residents, coloured by estimated ambulance travel time. Red areas are beyond your target.")
-    c = _cells(**args)
+    c = _cells(**base_args)
     df = pd.DataFrame(c["cells"])
     layer = st.radio("Layer", ["Travel-time bands", "Ward coverage"], horizontal=True)
     fig = base_map()
     if layer == "Ward coverage":
-        gj = _boundaries(**args)
+        gj = _boundaries(**base_args)
         ids = [f["properties"]["ward_id"] for f in gj["features"]]
         fig.add_trace(go.Choroplethmap(
             geojson=gj, featureidkey="properties.ward_id", locations=ids,
@@ -231,7 +232,7 @@ def page_siting() -> None:
     left, right = st.columns([3, 2])
     with left:
         fig = base_map(height=520)
-        c = _cells(**args)
+        c = _cells(**base_args)
         d = pd.DataFrame(c["cells"])
         late = d[d["travel_time_min"] > threshold]
         fig.add_trace(go.Scattermap(lat=late["lat"], lon=late["lon"], mode="markers", name=f"Still beyond {threshold} min",
@@ -270,7 +271,7 @@ def page_siting() -> None:
 
 def page_wards() -> None:
     header("Wards and equity", "Which wards are left behind?", "Wards are OpenStreetMap polygons; people outside every polygon are excluded from the ranking.")
-    df = pd.DataFrame([w for w in _wards(**args) if not w.get("unassigned") and w["total_population"] >= 1000])
+    df = pd.DataFrame([w for w in _wards(**base_args) if not w.get("unassigned") and w["total_population"] >= 1000])
     if df.empty:
         st.warning("No wards to show.")
         return

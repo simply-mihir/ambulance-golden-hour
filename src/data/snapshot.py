@@ -15,7 +15,7 @@ from typing import Any
 
 import numpy as np
 
-from src.algorithms.graph import RoadGraph
+from src.algorithms.graph import CompactRoadGraph, RoadGraph
 
 
 def save_snapshot(dataset: Any, directory: Path, explicit_speed_edge_pct: float) -> None:
@@ -72,12 +72,7 @@ def load_snapshot(directory: Path) -> tuple[RoadGraph, list[Any], dict[str, Any]
     from src.data.city_loader import Hospital
 
     z = np.load(directory / "graph.npz")
-    ids = z["node_ids"].tolist()
-    graph = RoadGraph()
-    for nid, lat, lon in zip(ids, z["lat"].tolist(), z["lon"].tolist()):
-        graph.add_node(nid, lat, lon)
-    for s, d, t, m in zip(z["src"].tolist(), z["dst"].tolist(), z["seconds"].tolist(), z["meters"].tolist()):
-        graph.add_edge(ids[s], ids[d], t, m)
+    graph = CompactRoadGraph.from_arrays(z["node_ids"], z["lat"], z["lon"], z["src"], z["dst"], z["seconds"], z["meters"])
     graph.update_max_speed()
     with (directory / "hospitals.csv").open(newline="", encoding="utf-8") as f:
         hospitals = [

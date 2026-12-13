@@ -23,6 +23,7 @@ def multi_source_dijkstra(
     sources: list[int],
     max_time_seconds: float | None = None,
     reverse: bool = False,
+    track_parent: bool = False,
 ) -> MultiSourceResult:
     """Run Dijkstra simultaneously from all source nodes.
 
@@ -41,7 +42,8 @@ def multi_source_dijkstra(
         if s in graph.nodes and s not in dist:
             dist[s] = 0.0
             nearest_source[s] = s
-            parent[s] = None
+            if track_parent:
+                parent[s] = None
             pq.push(0.0, s)
 
     while pq:
@@ -57,7 +59,8 @@ def multi_source_dijkstra(
             if nd < dist.get(v, math.inf):
                 dist[v] = nd
                 nearest_source[v] = src_u
-                parent[v] = u
+                if track_parent:
+                    parent[v] = u
                 pq.push(nd, v)
 
     return MultiSourceResult(dist=dist, nearest_source=nearest_source, parent=parent)

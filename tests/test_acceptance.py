@@ -290,3 +290,27 @@ def test_capability_check_names_a_reason_and_rejects_bad_points(client) -> None:
     bad = client.post("/api/v1/capability/check", json={"lat": 0, "lon": 0, "emergency": "cardiac"})
     assert bad.status_code == 404 and bad.json()["error"]["code"] == "OUTSIDE_NETWORK"
     assert client.post("/api/v1/capability/check", content='{"lat": NaN, "lon": 77.5}', headers={"Content-Type": "application/json"}).status_code == 422
+
+
+def test_compact_graph_matches_dict_graph():
+    """The array-backed graph returns exactly the same edges, in the same order, as the dict graph."""
+    from src.algorithms.graph import CompactRoadGraph, RoadGraph
+    import numpy as np
+
+    ref = RoadGraph()
+    ids = [101, 205, 7, 999]
+    for i, n in enumerate(ids):
+        ref.add_node(n, 12.9 + i * 0.01, 77.5 + i * 0.01)
+    edges = [(101, 205, 10.0, 90.0), (101, 7, 5.0, 40.0), (101, 205, 8.0, 70.0), (7, 999, 3.0, 20.0), (999, 101, 4.0, 30.0)]
+    for u, v, t, m in edges:
+        ref.add_edge(u, v, t, m)
+    idx = {n: i for i, n in enumerate(ids)}
+    cg = CompactRoadGraph.from_arrays(
+        np.array(ids), [ref.nodes[n][0] for n in ids], [ref.nodes[n][1] for n in ids],
+        [idx[u] for u, *_ in edges], [idx[v] for _, v, *_ in edges], [t for *_, t, _ in edges], [m for *_, m in edges])
+    for n in ids:
+        assert cg.nodes[n] == ref.nodes[n]
+        assert cg.neighbors(n) == ref.neighbors(n) and cg.neighbors(n, reverse=True) == ref.neighbors(n, reverse=True)
+    assert cg.neighbors(12345) == [] and 12345 not in cg.nodes and len(cg.nodes) == 4
+    assert abs(cg.update_max_speed() - ref.update_max_speed()) < 1e-6
+    assert cg.nearest_node(12.9, 77.5) == ref.nearest_node(12.9, 77.5)

@@ -61,6 +61,10 @@ pip install -r requirements.txt
 streamlit run dashboard/streamlit_app.py      # Streamlit dashboard on :8501
 ```
 
+**Small hosts** (512 MB): the road network is held in flat arrays (about 115 MB instead of 430 MB) and `GOLDENHOUR_LOW_MEMORY=1`
+(set in the Dockerfile and `render.yaml`) caps result caches and skips background pre-computation; the API then idles near
+320 MB and peaks near 390 MB, with identical results.
+
 **Docker** (API and React dashboard, no downloads): `docker build -t goldenhour . && docker run -p 8000:8000 goldenhour`,
 then open `http://127.0.0.1:8000/app/`.
 

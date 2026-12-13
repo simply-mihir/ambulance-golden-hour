@@ -177,7 +177,7 @@ def test_property_equivalence_with_networkx() -> None:
 
 def test_multi_source_dijkstra_reconstruct() -> None:
     g = _build_grid_graph(5, 5)
-    ms = multi_source_dijkstra(g, [0, 24])
+    ms = multi_source_dijkstra(g, [0, 24], track_parent=True)
     assert ms.dist[0] == 0.0
     assert ms.dist[24] == 0.0
     assert ms.nearest_source[1] == 0

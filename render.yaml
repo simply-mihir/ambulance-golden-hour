@@ -1,0 +1,10 @@
+# Render blueprint: the API and the React dashboard (/app/) as one free web service.
+services:
+  - type: web
+    name: goldenhour-api
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: GOLDENHOUR_LOW_MEMORY
+        value: "1"

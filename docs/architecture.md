@@ -88,3 +88,18 @@ it cuts expanded nodes about 7.5x against Dijkstra.
 - Config is TOML (standard library) instead of YAML.
 - Candidate strategies are `underserved_population`, `top_population_nodes`, `equity_weighted` and
   `core_underserved`; major-road and public-facility strategies are not implemented.
+
+## Memory
+
+The road graph is the largest object. As dicts of tuples it cost about 280 bytes per edge (430 MB for 677k edges). The
+snapshot loader now builds a read-only `CompactRoadGraph`: compressed-sparse-row arrays (`array` module) in the same
+edge order, so searches, tie-breaking and results are unchanged, behind the same `nodes`, `adj`, `rev_adj` and
+`neighbors` interface. A test compares it with the dict graph edge for edge. Further savings: the multi-source search no
+longer builds a parent map nobody reads, `osmnx` is imported only when rebuilding from OpenStreetMap, and landmarks reuse
+the graph's node index. Startup memory fell from about 670 MB to 320 MB.
+
+`GOLDENHOUR_LOW_MEMORY=1` additionally bounds the result caches (memoised answers 128 to 24, coverage maps 64 to 2,
+capability distances 64 to 3, one cached hospital baseline) and skips the background warm-up. Cost: views not yet opened
+take a few seconds to compute the first time (about 5 s for the busy-ambulance view, 8 to 17 s for a new capability or
+target on one core).
+

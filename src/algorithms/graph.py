@@ -137,3 +137,138 @@ class RoadGraph:
                         max_spd = spd
         self.max_speed_mps = max_spd * 1.01
         return self.max_speed_mps
+
+
+# ---------------------------------------------------------------------------------------------
+# Compact, read-only graph. A dict of lists of tuples costs ~280 bytes per edge in CPython; the
+# same network in flat arrays (CSR) costs ~32. Same interface, same edge order, same results.
+# ---------------------------------------------------------------------------------------------
+from array import array  # noqa: E402
+from collections.abc import Mapping  # noqa: E402
+
+
+class _NodeMap(Mapping):
+    """nodes[id] -> (lat, lon), backed by arrays."""
+
+    def __init__(self, ids: array, lat: array, lon: array, idx: dict[int, int]):
+        self._ids, self._lat, self._lon, self._idx = ids, lat, lon, idx
+
+    def __getitem__(self, nid):
+        i = self._idx[nid]
+        return (self._lat[i], self._lon[i])
+
+    def __contains__(self, nid):
+        return nid in self._idx
+
+    def __iter__(self):
+        return iter(self._ids)
+
+    def __len__(self):
+        return len(self._ids)
+
+    def items(self):
+        return zip(self._ids, zip(self._lat, self._lon))
+
+
+class _EdgeMap(Mapping):
+    """adj[id] -> [(neighbour, seconds, metres), ...], backed by CSR arrays."""
+
+    def __init__(self, ids: array, idx: dict[int, int], ptr: array, tgt: array, sec: array, met: array):
+        self._ids, self._idx, self._ptr, self._tgt, self._sec, self._met = ids, idx, ptr, tgt, sec, met
+
+    def get(self, nid, default=None):
+        i = self._idx.get(nid)
+        if i is None:
+            return default
+        a, b = self._ptr[i], self._ptr[i + 1]
+        return list(zip(self._tgt[a:b], self._sec[a:b], self._met[a:b]))
+
+    def __getitem__(self, nid):
+        out = self.get(nid)
+        if out is None:
+            raise KeyError(nid)
+        return out
+
+    def __contains__(self, nid):
+        return nid in self._idx
+
+    def __iter__(self):
+        return iter(self._ids)
+
+    def __len__(self):
+        return len(self._ids)
+
+    def edge_count(self) -> int:
+        return len(self._tgt)
+
+
+class CompactRoadGraph(RoadGraph):
+    """Read-only RoadGraph built straight from arrays (see `from_arrays`)."""
+
+    @classmethod
+    def from_arrays(cls, node_ids, lat, lon, src, dst, seconds, meters) -> "CompactRoadGraph":
+        import numpy as np
+
+        n = len(node_ids)
+        ids = _to_array("q", node_ids)
+        idx = dict(zip(ids.tolist(), range(n)))
+        g = cls()
+        g._idx = idx
+        g.nodes = _NodeMap(ids, _to_array("d", lat), _to_array("d", lon), idx)
+
+        def csr(key, other):
+            # Stable sort keeps the original edge order inside each node, so tie-breaking is unchanged.
+            order = np.argsort(key, kind="stable")
+            counts = np.bincount(key, minlength=n)
+            ptr = np.zeros(n + 1, dtype=np.int64)
+            np.cumsum(counts, out=ptr[1:])
+            ids_np = np.asarray(node_ids, dtype=np.int64)
+            return (_to_array("q", ptr), _to_array("q", ids_np[other[order]]),
+                    _to_array("f", np.asarray(seconds, dtype=np.float32)[order]),
+                    _to_array("f", np.asarray(meters, dtype=np.float32)[order]))
+
+        src = np.asarray(src, dtype=np.int64)
+        dst = np.asarray(dst, dtype=np.int64)
+        g.adj = _EdgeMap(ids, idx, *csr(src, dst))
+        g.rev_adj = _EdgeMap(ids, idx, *csr(dst, src))
+        g._compact_lat, g._compact_lon = np.asarray(lat, dtype=np.float64), np.asarray(lon, dtype=np.float64)
+        g._compact_edges = (src, dst, np.asarray(seconds, dtype=np.float32))
+        return g
+
+    def neighbors(self, u: int, reverse: bool = False):
+        e = self.rev_adj if reverse else self.adj
+        i = e._idx.get(u)
+        if i is None:
+            return []
+        a, b = e._ptr[i], e._ptr[i + 1]
+        return list(zip(e._tgt[a:b], e._sec[a:b], e._met[a:b]))
+
+    def add_node(self, *a, **k):
+        raise TypeError("CompactRoadGraph is read-only")
+
+    add_edge = add_node
+
+    def update_max_speed(self) -> float:
+        import numpy as np
+
+        src, dst, sec = self._compact_edges
+        lat, lon = self._compact_lat, self._compact_lon
+        p1, p2 = np.radians(lat[src]), np.radians(lat[dst])
+        dphi, dlam = p2 - p1, np.radians(lon[dst] - lon[src])
+        a = np.sin(dphi * 0.5) ** 2 + np.cos(p1) * np.cos(p2) * np.sin(dlam * 0.5) ** 2
+        dist = 2.0 * EARTH_RADIUS_M * np.arctan2(np.sqrt(a), np.sqrt(np.maximum(0.0, 1.0 - a)))
+        ok = sec > 0
+        best = float((dist[ok] / sec[ok]).max()) if ok.any() else 1.0
+        self.max_speed_mps = max(1.0, best) * 1.01
+        # The arrays used only for this computation are not needed afterwards.
+        del self._compact_edges, self._compact_lat, self._compact_lon
+        return self.max_speed_mps
+
+
+def _to_array(code: str, values) -> array:
+    import numpy as np
+
+    dtype = {"q": np.int64, "d": np.float64, "f": np.float32}[code]
+    out = array(code)
+    out.frombytes(np.ascontiguousarray(values, dtype=dtype).tobytes())
+    return out

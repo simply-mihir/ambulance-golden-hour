@@ -55,7 +55,7 @@ class Landmarks:
 def build_landmarks(graph: RoadGraph, k: int = 6, seed: int = 0) -> Landmarks:
     """Pick k spread-out landmarks (farthest-point) and precompute distances to and from each."""
     nids = list(graph.nodes)
-    index = {n: i for i, n in enumerate(nids)}
+    index = getattr(graph, "_idx", None) or {n: i for i, n in enumerate(nids)}
 
     def dense(dist: dict[int, float]) -> array:
         out = array("d", [INF]) * len(nids)
