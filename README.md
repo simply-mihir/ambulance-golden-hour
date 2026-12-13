@@ -125,13 +125,12 @@ question for six emergency types: any acute emergency, major trauma, heart attac
 emergency. Each hospital's services are graded by evidence (`confirmed` curated file, `tagged` OpenStreetMap,
 `name`, `probable` large hospital), the Evidence control shows how the answer moves as weaker evidence is dropped,
 and a map click compares the nearest hospital with the nearest one that can actually treat the emergency. OSM
-carries a speciality for only 15 of 96 hospitals, so the 26 hospitals that could treat heart attacks were checked
-against their own websites on 2026-12-13 and 17 are recorded as `confirmed`, each with source URLs, in
-[data/capability/curated.csv](data/capability/curated.csv); nine have no official evidence and stay unverified
-([worksheet](data/templates/heart_attack_verification_worksheet.csv)). The result is still a range, but a narrower one:
-52.4% of people live within 10 minutes (peak) of a hospital whose heart-care claim is confirmed, and 76.2% if every large
-hospital is assumed capable (before verification the lower figure was 5.6%). The other emergency types have not been
-researched yet. The full requirements, method, per-hospital results and limits are in
+carries a speciality for only 15 of 96 hospitals, so the hospitals that could treat each emergency were checked
+against their own websites on 2026-12-13 and 21 are recorded as `confirmed`, each with source URLs, in
+[data/capability/curated.csv](data/capability/curated.csv); 12 candidates have no official evidence and stay unverified
+and flagged. The result is still a range, but a bounded one: counting only confirmed hospitals, 45% to 52% of people live
+within 10 minutes (peak) of a hospital for each emergency type, against about 76% if every large hospital is assumed
+capable (before verification, names and tags alone gave 5.6% for heart attacks and 12% for stroke). The full requirements, method, per-hospital results and limits are in
 [docs/hospital_capability_requirements.md](docs/hospital_capability_requirements.md).
 
 **Another city.** `python -m scripts.new_city mysuru "Mysuru" 12.2958 76.6394 --radius-km 12` writes

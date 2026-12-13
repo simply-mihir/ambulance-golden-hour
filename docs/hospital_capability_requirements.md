@@ -18,12 +18,12 @@ It does **not** answer "is that hospital open, full or diverting right now". Tha
 | R1 | A fixed list of emergency types with a clinical definition | Without it "can treat" has no meaning | **Built**: general, major trauma, heart attack, stroke, childbirth, child emergency (`src/data/capability.py`) |
 | R2 | For each type, the services a hospital must have (all-of groups of any-of capabilities) | Turns a type into a test | **Built**. Trauma = emergency department and (surgery or orthopaedics); heart attack = cath lab or cardiology; stroke = neurology; childbirth = obstetrics; child = paediatrics; general = 24-hour emergency department. Needs clinical sign-off before operational use |
 | R3 | Decide whether a listed place can receive an emergency patient at all | The OSM list contains labs, dental, eye, hair and primary-care clinics tagged as emergency facilities | **Built**: 14 of 96 listed facilities are recognised and left out of the network (list shown in the dashboards) |
-| R4 | Per-hospital capability data (13 capabilities: 24-hour ED, surgery, orthopaedics, ICU, blood bank, cardiology, cath lab, neurology, CT, obstetrics, NICU, paediatrics, burns) | The raw input | **Partly available**. OSM gives a speciality for 15 of 96 hospitals and beds for 1. 17 hospitals (the heart-attack candidates) were checked against their own websites on 2026-12-13 and are in the curated file with sources; 9 of those 26 had no official evidence; the other emergency types are not yet researched |
+| R4 | Per-hospital capability data (13 capabilities: 24-hour ED, surgery, orthopaedics, ICU, blood bank, cardiology, cath lab, neurology, CT, obstetrics, NICU, paediatrics, burns) | The raw input | **Partly available**. OSM gives a speciality for 15 of 96 hospitals and beds for 1. 21 hospitals were checked against their own websites on 2026-12-13 for all six emergency types and are in the curated file with sources; 12 candidate hospitals had no usable official source (section 5) |
 | R5 | Say how sure each capability is | A wrong "can treat" is worse than "unknown" | **Built**: four evidence levels, `confirmed` (curated file), `tagged` (OSM), `name`, `probable` (large hospital, unverified). Every row shows its evidence and reasons |
 | R6 | Let the user choose how much weak evidence to accept, and show the effect | The honest range matters more than one number | **Built**: Evidence control; each emergency shows its coverage at all four levels |
 | R7 | Time to the nearest *capable* hospital for each person, and the share of people inside the target | Capability-aware coverage | **Built**: a reverse multi-source search from the capable set only, per type and level; core-area figure alongside |
 | R8 | A patient check: nearest hospital of any kind versus nearest that can treat, extra minutes, what is missing | The "should the ambulance go elsewhere" answer | **Built**: map click or coordinates; API `POST /api/v1/capability/check` |
-| R9 | A curated file overrides inference, per hospital, both ways (add or remove a capability) | Local knowledge beats keywords | **Built and populated**: `data/capability/curated.csv` (17 hospitals, each with source URLs, access date and a note). A row is ignored if its hospital name no longer matches the id |
+| R9 | A curated file overrides inference, per hospital, both ways (add or remove a capability) | Local knowledge beats keywords | **Built and populated**: `data/capability/curated.csv` (21 hospitals, each with source URLs, access date and a note). A row is ignored if its hospital name no longer matches the id |
 | R10 | Keep the specialist hospitals useful for their own emergency only | A cardiac institute is not a general ED | **Built**: cardiac, maternity and children's hospitals qualify for their own type, not for general or trauma |
 | R11 | Show which hospitals were left out and why | Transparency about a changed network | **Built** |
 | R12 | Time from dispatch to hospital: base to patient, then patient to capable hospital | The full response | **Partly**: the first leg is the existing reach mode, the second is this feature. They are not yet summed per person |
@@ -36,31 +36,29 @@ Evidence is graded per hospital. Of the 82 hospitals left in the network, how ma
 
 | Emergency | confirmed | tagged | name | probable |
 |---|---:|---:|---:|---:|
-| Any acute emergency | 16 | 76 | 76 | 76 |
-| Major trauma | 2 | 5 | 6 | 25 |
+| Any acute emergency | 18 | 77 | 77 | 77 |
+| Major trauma | 16 | 17 | 17 | 26 |
 | Heart attack | 17 | 17 | 17 | 26 |
-| Stroke | 1 | 2 | 2 | 25 |
-| Childbirth | 1 | 6 | 9 | 29 |
-| Child emergency | 2 | 8 | 10 | 29 |
+| Stroke | 15 | 15 | 15 | 25 |
+| Childbirth emergency | 17 | 19 | 21 | 31 |
+| Child emergency | 17 | 19 | 20 | 30 |
 
 Share of people within 10 minutes of a hospital that can treat (whole 25 km area):
 
 | Emergency | confirmed | tagged | name | probable |
 |---|---:|---:|---:|---:|
-| Any acute emergency | 51.1% | 81.8% | 81.8% | 81.8% |
-| Major trauma | 17.7% | 28.7% | 33.1% | 75.9% |
+| Any acute emergency | 51.6% | 81.8% | 81.8% | 81.8% |
+| Major trauma | 51.3% | 58.4% | 58.4% | 76.1% |
 | Heart attack | 52.4% | 52.4% | 52.4% | 76.2% |
-| Stroke | 11.7% | 12.1% | 12.1% | 76.1% |
-| Childbirth | 11.7% | 24.3% | 42.5% | 76.4% |
-| Child emergency | 17.7% | 30.1% | 43.2% | 76.6% |
+| Stroke | 50.9% | 50.9% | 50.9% | 76.1% |
+| Childbirth emergency | 51.6% | 58.7% | 61.2% | 76.6% |
+| Child emergency | 44.9% | 55.0% | 58.5% | 76.6% |
 
-How to read it: **the answer still swings with how much unverified inference is accepted, but the floor is now
-real.** For heart attacks, 17 hospitals are confirmed from their own pages and cover 52.4% of people within 10
-minutes; assuming every large hospital qualifies gives 76.2%, so the true figure lies in between and depends on the
-9 hospitals not yet verified. Before verification the floor was 5.6%. For the other emergency types only the
-heart-attack candidates were researched, so their confirmed floors are still low. Assuming every large hospital offers everything gives a hopeful
-figure; trusting only tags and names gives a pessimistic one; the truth is between, and only a verified capability
-list can pin it down. The dashboards never show one number without this range.
+How to read it: **the answer still swings with how much unverified inference is accepted, but every emergency type now
+has a real floor.** Counting only hospitals whose own pages state the service, 51% of people live within 10 minutes of
+a hospital for trauma, 52% for heart attacks, 51% for stroke, 52% for childbirth and 45% for child emergencies;
+assuming every large hospital qualifies raises each to about 76%. The truth lies in between and depends on the
+hospitals not yet verified. Before verification, names and tags alone gave only 5.6% for heart attacks and 12% for stroke (nothing was confirmed). Note that for childbirth and child emergencies the names-and-tags level (59 to 61%) is above the confirmed level (45 to 52%): names and tags admit specialist hospitals and facilities that the strict reading of a hospital's own pages does not.
 
 ## 4. How the answer is built
 
@@ -80,30 +78,35 @@ treat only their own emergency, weaker evidence never lowers coverage, and that 
 
 ## 5. Verification done, and what is still unverified
 
-**Method (2026-12-13).** For each of the 26 hospitals that qualify for heart attacks at the `probable` level, public web
-sources were searched and the hospital's own pages were read. A capability was recorded as `confirmed` only when the
-hospital's own website (or, for the ESIC unit, the website of the institute that runs the cardiac unit) states it for
-that site. Directory listings (Practo, Credihealth, Housing.com and similar) were used to find leads, never as proof.
-The result is `data/capability/curated.csv`, one row per hospital with source URLs, the access date and a note.
+**Method (2026-12-13, two rounds).** Round one covered the 26 hospitals that qualify for heart attacks at the
+`probable` level. Round two covered the other emergency types (trauma, stroke, childbirth, child) for the 32 hospitals
+that qualify for any of them, including women's, children's and trauma specialists. A capability was recorded as
+`confirmed` only when the hospital's own website (or, for the ESIC unit, the website of the institute that runs the
+cardiac unit) states it for that site. Directory listings (Practo, Credihealth, Housing.com and similar) and search
+summaries were used to find leads, never as proof. The result is `data/capability/curated.csv`: one row per hospital
+with source URLs, the access date and a note that says what kind of evidence each service rests on.
 
 | Result | Hospitals |
 |---|---|
-| Emergency, cardiology and cath lab stated | Sri Jayadeva Institute, Sakra World, Vydehi, M S Ramaiah, St John's, Manipal (Old Airport Road, Whitefield, Malleshwaram, Hebbal, Sarjapur Road), Fortis Bannerghatta Road |
-| Cardiology and cath lab stated, emergency not | ESIC Model Hospital Rajajinagar (cardiac unit run by Jayadeva; insured persons first) |
-| Emergency and cardiology stated, no cath lab | Sagar Hospitals (Jayanagar), Svastha, P.D. Hinduja Sindhi, Hosmat (Margrath Road), Fortis Rajajinagar (cath lab removed: its page calls cardiac emergency care non-interventional) |
-| Nothing official found | Astrio, Baptist, Bhagwan Mahaveer Jain, Dr. Ambedkar Medical College, Gurushree Hitech, M S Ramaiah Harsha, Popular, Radhakrishna, Ravi Kirloskar |
+| Emergency, cardiology and cath lab stated (round one) | Sri Jayadeva Institute, Sakra World, Vydehi, M S Ramaiah, St John's, Manipal (Old Airport Road, Whitefield, Malleshwaram, Hebbal, Sarjapur Road), Fortis Bannerghatta Road |
+| Round two: department pages for neurology, obstetrics, orthopaedics, surgery, paediatrics and NICU | The five Manipal branches (each branch's own pages), St John's, Vydehi (no obstetrics page), Fortis Bannerghatta Road and Rajajinagar (no paediatrics), Sagar, Svastha, P.D. Hinduja Sindhi, Hosmat, Sakra |
+| Specialists confirmed in round two | Sanjay Gandhi Institute of Trauma and Orthopaedics (24/7 casualty, Level 1 trauma, CT; trauma only), Rainbow Children's Marathahalli (24/7 emergency team, NICU, obstetrics), Cloudnine Kanakapura Road and Bellandur (maternity, NICU, paediatrics; no emergency department stated) |
+| Emergency and cardiology stated, no cath lab | Sagar Hospitals, Svastha, P.D. Hinduja Sindhi, Hosmat, Fortis Rajajinagar (cath lab removed: its page calls cardiac emergency care non-interventional) |
+| Partial | ESIC Model Hospital Rajajinagar (cardiac unit run by Jayadeva; insured persons first; nothing else confirmed) |
+| Nothing official found | Astrio, Baptist, Bhagwan Mahaveer Jain, Dr. Ambedkar Medical College, Gurushree Hitech, M S Ramaiah Harsha, Popular, Radhakrishna, Ravi Kirloskar, Vanivilas Women and Children, Dasappa Maternity, Kinder Women's |
 
-Two things the pages do not say: whether the cath lab is staffed for emergency angioplasty at every hour (only Vydehi,
-Sakra and M S Ramaiah say so explicitly), and how many procedures are emergencies. Several Manipal branch pages share a
-template, so those rows rest on a branch-specific page listing emergency PCI rather than on a statement about the cath
-lab itself; the note column says which. Two guessed web addresses belonged to other organisations (a Varanasi
-hospital) or had been taken over by a spam site, and were discarded.
+What the pages do not say: whether services run at every hour (only Vydehi, Sakra, M S Ramaiah, Sanjay Gandhi, Rainbow and
+St John's say anything about round-the-clock cover), and how many cases are emergencies. Manipal branch pages share a
+template, so those rows rest on a branch-specific department page rather than on a statement about the emergency service.
+For Sagar and Hosmat the pages cover the whole group, so which services run at the mapped branch is not stated. Kinder's
+public site lists Kerala centres only, and the government hospitals have no usable official page, so those stayed
+unverified. Two guessed web addresses belonged to other organisations or had been taken over by a spam site, and were
+discarded. Fortis blocks automated fetching, so its pages were read in a browser.
 
-`data/templates/heart_attack_verification_worksheet.csv` records the status of each of the 26 and the nine that remain
-open. The same method (read the hospital's own site for each service) extends to the other emergency types.
+Every hospital without a confirmed source shows a "not verified, call before travelling" notice in the dashboards and API.
 
-**What would finish it.** A phone call to each of the nine unverified hospitals, and to the cath labs of the Manipal
-branches for round-the-clock angioplasty. The format of the curated file:
+**What would finish it.** A phone call to each of the 12 hospitals with nothing official, to the Manipal branches for
+round-the-clock cover, and to the group hospitals (Sagar, Hosmat) for the mapped branch. The format of the curated file:
 
 ```csv
 hospital_id,name,capabilities,source_urls,accessed,note
@@ -116,13 +119,14 @@ for people.
 
 ## 6. Limits that remain
 
-- **Unverified hospitals are flagged to the user.** Every hospital with no confirmed capability shows "Not verified: services and emergency opening hours are unconfirmed. Call the hospital before travelling." in all dashboards and in the API (`verified`, `notice` fields); a hospital confirmed except for its emergency hours shows a shorter warning. 66 of 82 hospitals carry a notice today.
+- **Unverified hospitals are flagged to the user.** Every hospital with no confirmed capability shows "Not verified: services and emergency opening hours are unconfirmed. Call the hospital before travelling." in all dashboards and in the API (`verified`, `notice` fields); a hospital confirmed except for its emergency hours shows a shorter warning. 64 of 82 hospitals carry a notice today.
 - Capability is graded evidence, not a clinical certification. The `confirmed` level reflects what hospitals say about
   themselves on their own websites, which can be out of date or promotional; names are keywords, and a brand-based
   "large hospital" assumption can be wrong either way.
 - The heart-attack definition accepts cardiology or a cath lab, so a hospital with only a cardiology department counts
   at `confirmed`. Five of the 17 confirmed hospitals have no cath lab stated; counting only cath-lab hospitals would
-  lower the confirmed figure.
+  lower the confirmed figure. Likewise stroke needs only a neurology service and the model does not check for a CT
+  scanner or round-the-clock thrombolysis, so "confirmed stroke" means a neurology department is listed.
 - No live status: a capable hospital may be full, closed to a service, or have no specialist on duty at 3 a.m.
 - The time is road travel to the hospital's mapped point, under the chosen traffic scenario.
 - Clinical definitions (R2) are simplified and should be reviewed by a clinician before any operational use.
