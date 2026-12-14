@@ -48,3 +48,13 @@ def test_shipped_store_matches_current_code_and_data():
     assert len(manifest["entries"]) > 100
     for name in manifest["entries"].values():
         assert (precomputed.STORE_DIR / name).exists()
+
+
+def test_shipped_dataset_copy_is_found_without_a_local_cache(tmp_path, monkeypatch):
+    """A fresh host has no data/cache; the committed compressed copy must be picked up (seconds, not minutes)."""
+    import src.data.city_loader as loader
+
+    monkeypatch.setattr(loader, "CACHE_DIR", tmp_path)
+    monkeypatch.setattr(loader, "load_snapshot", None, raising=False)  # rebuilding from the snapshot would fail
+    ds = loader.load_bengaluru_dataset()
+    assert ds.city_name == "Bengaluru" and len(ds.hospitals) > 50

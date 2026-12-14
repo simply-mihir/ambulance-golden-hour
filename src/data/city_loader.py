@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import gzip
 import hashlib
 import os
 import json
@@ -23,6 +24,9 @@ from src.data.wards import (
 )
 
 CACHE_DIR = ROOT / "data" / "cache"
+# Compressed copy of the processed dataset that ships with the repository (see scripts/build_prebuilt.py).
+# Building it from the road snapshot takes minutes on a small host; reading it takes seconds.
+PREBUILT_DIR = ROOT / "data" / "prebuilt"
 
 
 @dataclass
@@ -228,6 +232,13 @@ def load_bengaluru_dataset(force_refresh: bool = False) -> CityDataset:
     if cache_file.exists() and not force_refresh:
         with cache_file.open("rb") as f:
             return pickle.load(f)
+    prebuilt = PREBUILT_DIR / (cache_file.name + ".gz")
+    if prebuilt.exists() and not force_refresh:
+        try:
+            with gzip.open(prebuilt, "rb") as f:
+                return pickle.load(f)
+        except Exception:  # unreadable or from an older code layout: rebuild below
+            pass
 
     snap_dir = _resolve(roads["snapshot"]) if roads.get("snapshot") else None
     if snap_dir and (snap_dir / "graph.npz").exists() and not os.environ.get("GOLDENHOUR_NO_SNAPSHOT"):

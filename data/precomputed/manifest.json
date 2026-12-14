@@ -198,5 +198,5 @@
   "/api/v1/wards?candidate_strategy=underserved_population&k=3&mode=ambulance_reach&scenario=peak&threshold_min=30": "ec1843cac03e640717780778737fe5d3389a4786.json.gz",
   "/api/v1/wards?candidate_strategy=underserved_population&k=3&mode=ambulance_reach&scenario=peak&threshold_min=5": "0f5a280eebaa6c388f9345659c72696cde2f499e.json.gz"
  },
- "fingerprint": "913de0d337fa213487ccf6bf3890cb420d8b5b44a20f230547e2d9f5c0b75678"
+ "fingerprint": "c8653bcf042f87e7856ec254c386e4c290a6c7796f469e4313dd4957968b6931"
 }
