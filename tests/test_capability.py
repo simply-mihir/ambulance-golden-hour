@@ -83,3 +83,24 @@ def test_unverified_hospital_carries_a_notice():
     assert partial.is_verified() and "opening hours are not confirmed" in partial.notice()
     full = classify("X3", "Some Hospital", None, {"X3": {"ed", "cardiology"}})
     assert full.notice() is None
+
+
+def test_newborn_and_burns_emergencies_need_their_own_unit():
+    big = classify("X1", "Example Medical College Hospital")           # large hospital: NICU assumed, burns not
+    assert big.can_treat("neonatal", "probable") and not big.can_treat("neonatal", "name")
+    assert not big.can_treat("burns", "probable")                      # a burns unit is never assumed
+    unit = classify("X1", "Example Medical College Hospital", curated={"X1": {"burns"}})
+    assert unit.can_treat("burns", "confirmed") and not unit.can_treat("neonatal", "confirmed")
+    clinic = classify("X2", "Example Hospital")                         # general hospital: neither is assumed
+    assert not clinic.can_treat("neonatal", "probable") and not clinic.can_treat("burns", "probable")
+
+
+def test_shipped_curated_burns_and_newborn_sources_are_recorded():
+    import csv
+    from src.data.capability import read_curated
+    rows = list(csv.DictReader(open("data/capability/curated.csv", newline="", encoding="utf-8")))
+    cur = read_curated(__import__("pathlib").Path("data/capability/curated.csv"))
+    for hid, toks in cur.items():
+        if "burns" in toks or "nicu" in toks:
+            row = next(r for r in rows if r["hospital_id"] == hid)
+            assert row["source_urls"].startswith("http") and row["accessed"], hid

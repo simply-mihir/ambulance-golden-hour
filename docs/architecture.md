@@ -8,7 +8,7 @@ config/default.toml ─────────────┘                  
                                                         │
                     src/api (FastAPI, cached plans) ── scripts/precompute -> data/processed
                                                         │
-                    src/web/index.html (Leaflet dashboard)
+                    web-app/ (React dashboard, served at /app/)
 ```
 
 ## Two modes, kept separate

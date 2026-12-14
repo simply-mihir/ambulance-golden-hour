@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 export type Mode = "ambulance_reach" | "hospital_access";
 export type Scenario = "free_flow" | "normal" | "peak" | "measured";
-export type Emergency = "general" | "trauma" | "cardiac" | "stroke" | "obstetric" | "paediatric";
+export type Emergency = "general" | "trauma" | "cardiac" | "stroke" | "obstetric" | "paediatric" | "neonatal" | "burns";
 export type Evidence = "confirmed" | "tagged" | "name" | "probable";
 export type Strategy = "underserved_population" | "equity_weighted" | "top_population_nodes" | "core_underserved";
 

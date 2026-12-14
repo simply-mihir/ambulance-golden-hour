@@ -15,8 +15,8 @@ It does **not** answer "is that hospital open, full or diverting right now". Tha
 
 | # | Requirement | Why | Status |
 |---|---|---|---|
-| R1 | A fixed list of emergency types with a clinical definition | Without it "can treat" has no meaning | **Built**: general, major trauma, heart attack, stroke, childbirth, child emergency (`src/data/capability.py`) |
-| R2 | For each type, the services a hospital must have (all-of groups of any-of capabilities) | Turns a type into a test | **Built**. Trauma = emergency department and (surgery or orthopaedics); heart attack = cath lab or cardiology; stroke = neurology; childbirth = obstetrics; child = paediatrics; general = 24-hour emergency department. Needs clinical sign-off before operational use |
+| R1 | A fixed list of emergency types with a clinical definition | Without it "can treat" has no meaning | **Built**: general, major trauma, heart attack, stroke, childbirth, child emergency, newborn emergency, serious burns (`src/data/capability.py`) |
+| R2 | For each type, the services a hospital must have (all-of groups of any-of capabilities) | Turns a type into a test | **Built**. Trauma = emergency department and (surgery or orthopaedics); heart attack = cath lab or cardiology; stroke = neurology; childbirth = obstetrics; child = paediatrics; newborn = neonatal ICU; burns = burns unit; general = 24-hour emergency department. Needs clinical sign-off before operational use |
 | R3 | Decide whether a listed place can receive an emergency patient at all | The OSM list contains labs, dental, eye, hair and primary-care clinics tagged as emergency facilities | **Built**: 14 of 96 listed facilities are recognised and left out of the network (list shown in the dashboards) |
 | R4 | Per-hospital capability data (13 capabilities: 24-hour ED, surgery, orthopaedics, ICU, blood bank, cardiology, cath lab, neurology, CT, obstetrics, NICU, paediatrics, burns) | The raw input | **Partly available**. OSM gives a speciality for 15 of 96 hospitals and beds for 1. 21 hospitals were checked against their own websites on 2026-12-13 for all six emergency types and are in the curated file with sources; 12 candidate hospitals had no usable official source (section 5) |
 | R5 | Say how sure each capability is | A wrong "can treat" is worse than "unknown" | **Built**: four evidence levels, `confirmed` (curated file), `tagged` (OSM), `name`, `probable` (large hospital, unverified). Every row shows its evidence and reasons |
@@ -77,6 +77,19 @@ Tests (`tests/test_capability.py`, `tests/test_acceptance.py`) check that non-ho
 treat only their own emergency, weaker evidence never lowers coverage, and that a curated file overrides names.
 
 ## 5. Verification done, and what is still unverified
+
+**Round three (2026-12-14): newborn and serious burns.** Two types were added because each needs one specific unit that
+a general hospital cannot be assumed to have. At the `confirmed` level 45% of people live within 10 minutes (peak
+traffic) of a hospital with a neonatal ICU, and 18% of a hospital with a burns unit. Newborn: 13 hospitals confirmed
+(Ramaiah, ESIC Rajajinagar and Sagar added to ten already recorded). Burns: only three confirmed, from their own pages:
+St John's (24x7 emergency services for trauma and burns, 26 beds, ICU backup), Ramaiah (acute, electrical and chemical
+burns in the plastic surgery department) and Vydehi (burns and burns reconstruction, with plastic surgeons in its 24/7
+emergency unit). No hospital is assumed to have a burns unit without a source, so the burns figure is the same at every
+evidence level. Not confirmed: Manipal branches (their pages describe burns patients in intensive care, not a unit),
+Sanjay Gandhi Institute (its plastic surgery pages describe trauma wound cover, not burns), and the Fortis, Sakra, Hosmat
+and Hinduja pages I could read. **Victoria Hospital, Bengaluru's main government burns facility, is not in the
+96-hospital dataset** (it was built from OpenStreetMap emergency-tagged facilities), so burns coverage here understates
+reality; adding it needs a new road-network snapshot.
 
 **Method (2026-12-13, two rounds).** Round one covered the 26 hospitals that qualify for heart attacks at the
 `probable` level. Round two covered the other emergency types (trauma, stroke, childbirth, child) for the 32 hospitals

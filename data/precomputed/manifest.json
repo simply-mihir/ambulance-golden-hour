@@ -66,6 +66,10 @@
   "/api/v1/capability/coverage?min_evidence=tagged&scenario=peak&threshold_min=20": "1afcda712d910f92f3ad331a28f1cd099732b573.json.gz",
   "/api/v1/capability/coverage?min_evidence=tagged&scenario=peak&threshold_min=30": "8cf0318e1f9b51237e081c3de6ae91aea48d0dea.json.gz",
   "/api/v1/capability/coverage?min_evidence=tagged&scenario=peak&threshold_min=5": "78b4ec62491a067a8825e41d8bdbb78673dd994e.json.gz",
+  "/api/v1/capability/hospitals?emergency=burns&min_evidence=confirmed": "d0d6637c4fc63482e1c4d8afff371572274b276e.json.gz",
+  "/api/v1/capability/hospitals?emergency=burns&min_evidence=name": "d2219a7264593f71503aa1e1099135d6578fef1f.json.gz",
+  "/api/v1/capability/hospitals?emergency=burns&min_evidence=probable": "55f99649e8d70bbf8555d172a123d85ed6505165.json.gz",
+  "/api/v1/capability/hospitals?emergency=burns&min_evidence=tagged": "55cddca0e2332113404169dd621499c96550d316.json.gz",
   "/api/v1/capability/hospitals?emergency=cardiac&min_evidence=confirmed": "9597225ea5dd2e23e389e9156ea3849cb86e37d8.json.gz",
   "/api/v1/capability/hospitals?emergency=cardiac&min_evidence=name": "c12c46f2081097bc5d997f48e530b7cf32806d34.json.gz",
   "/api/v1/capability/hospitals?emergency=cardiac&min_evidence=probable": "dce8eb13883fd1f5da1a96415afc006c1e184afd.json.gz",
@@ -74,6 +78,10 @@
   "/api/v1/capability/hospitals?emergency=general&min_evidence=name": "0b80902e8eb1e5316f1cd9ee255c554c80e70461.json.gz",
   "/api/v1/capability/hospitals?emergency=general&min_evidence=probable": "791982b04730522463b5c8508d6611f5f7646ca6.json.gz",
   "/api/v1/capability/hospitals?emergency=general&min_evidence=tagged": "3726f0513bfafb50c40e36c6a8ae381925e6804c.json.gz",
+  "/api/v1/capability/hospitals?emergency=neonatal&min_evidence=confirmed": "4f5d4d6c61dd8441798d3608cc710c34ce4b27c1.json.gz",
+  "/api/v1/capability/hospitals?emergency=neonatal&min_evidence=name": "0d5d388c2af9301cb36d74d36d0d595ab163417c.json.gz",
+  "/api/v1/capability/hospitals?emergency=neonatal&min_evidence=probable": "b90bd2e6de214f43a85d428d43495d5bf69d2eae.json.gz",
+  "/api/v1/capability/hospitals?emergency=neonatal&min_evidence=tagged": "ef62123aa8b069989e2bdde38a5786703e6878a0.json.gz",
   "/api/v1/capability/hospitals?emergency=obstetric&min_evidence=confirmed": "187d75a904e357deb884fd71c98153618bbade10.json.gz",
   "/api/v1/capability/hospitals?emergency=obstetric&min_evidence=name": "e28a5787bbbb950f9bdf90e41138a02c3c340865.json.gz",
   "/api/v1/capability/hospitals?emergency=obstetric&min_evidence=probable": "b1ea0dea546db74d3557f6dd369720ee8d141361.json.gz",
@@ -198,5 +206,5 @@
   "/api/v1/wards?candidate_strategy=underserved_population&k=3&mode=ambulance_reach&scenario=peak&threshold_min=30": "ec1843cac03e640717780778737fe5d3389a4786.json.gz",
   "/api/v1/wards?candidate_strategy=underserved_population&k=3&mode=ambulance_reach&scenario=peak&threshold_min=5": "0f5a280eebaa6c388f9345659c72696cde2f499e.json.gz"
  },
- "fingerprint": "c8653bcf042f87e7856ec254c386e4c290a6c7796f469e4313dd4957968b6931"
+ "fingerprint": "1142388330393dcf1296f9c1b03e422f837bd5079c5dbc164e999493349ade94"
 }

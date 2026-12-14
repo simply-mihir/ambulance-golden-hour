@@ -50,6 +50,10 @@ EMERGENCIES: dict[str, dict] = {
                   "why": "Obstructed labour or haemorrhage needs an obstetric team."},
     "paediatric": {"label": "Child emergency", "groups": [["paediatrics"]],
                    "why": "Children need paediatric emergency care."},
+    "neonatal": {"label": "Newborn emergency", "groups": [["nicu"]],
+                 "why": "Premature or critically ill newborns need a neonatal intensive care unit, not just a paediatric ward."},
+    "burns": {"label": "Serious burns", "groups": [["burns"]],
+              "why": "Major burns need a burns unit; few hospitals have one, and none is assumed without a source."},
 }
 
 # Facilities that cannot receive an emergency patient. They are left out of the ambulance network.
@@ -191,7 +195,7 @@ def classify(hospital_id: str, name: str, tags: dict[str, str] | None = None,
         reasons.append("name says children's hospital; receives child emergencies only")
     elif cls == "large":
         _put(caps, "ed", "name")
-        for c in ("surgery", "orthopaedics", "icu", "blood_bank", "cardiology", "neurology", "ct", "obstetrics", "paediatrics"):
+        for c in ("surgery", "orthopaedics", "icu", "blood_bank", "cardiology", "neurology", "ct", "obstetrics", "paediatrics", "nicu"):
             _put(caps, c, "probable")
         reasons.append("large or teaching hospital: wide service range assumed, not verified")
     elif cls == "hospital":

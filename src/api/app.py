@@ -15,7 +15,7 @@ from typing import Any, Literal
 from fastapi import FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 
 from scripts.benchmark_algorithms import BENCHMARK_FILE, run_benchmark
@@ -38,11 +38,9 @@ from src.data.capability import (
 from src.data.city_loader import CityDataset, load_bengaluru_dataset
 from src.api import precomputed
 
-WEB_DIR = Path(__file__).resolve().parent.parent / "web"
-
 Mode = Literal["hospital_access", "ambulance_reach"]
 Scenario = Literal["free_flow", "normal", "peak", "measured"]
-Emergency = Literal["general", "trauma", "cardiac", "stroke", "obstetric", "paediatric"]
+Emergency = Literal["general", "trauma", "cardiac", "stroke", "obstetric", "paediatric", "neonatal", "burns"]
 EvidenceLevel = Literal["confirmed", "tagged", "name", "probable"]
 # "equity_weighted" picks sites from underserved clusters but up-weights people in wards that
 # start with low coverage. It travels in the same field as the candidate strategy.
@@ -1294,12 +1292,10 @@ async def api_error_handler(_: Request, exc: APIError) -> JSONResponse:
     )
 
 
-@app.get("/", response_class=HTMLResponse)
-def index() -> HTMLResponse:
-    html_path = WEB_DIR / "index.html"
-    if not html_path.exists():
-        raise APIError(404, "NOT_FOUND", "Dashboard HTML not found")
-    return HTMLResponse(html_path.read_text(encoding="utf-8"))
+@app.get("/", include_in_schema=False)
+def index() -> RedirectResponse:
+    """The dashboard lives at /app/ (the React build)."""
+    return RedirectResponse("/app/", status_code=307)
 
 
 # --- Versioned v1 API Endpoints (docs/06_api_contracts.md) ---
@@ -1479,8 +1475,7 @@ def api_route(
     return get_service().route(lat=lat, lon=lon, k=k, threshold_min=threshold, algo=algo)
 
 
-# React dashboard (web-app/): build with `npm run build`, served at /app/. The original HTML
-# dashboard at / is unchanged.
+# React dashboard (web-app/): build with `npm run build`, served at /app/ (and / redirects there).
 _REACT_DIST = Path(__file__).resolve().parents[2] / "web-app" / "dist"
 if _REACT_DIST.exists():
     from fastapi.staticfiles import StaticFiles

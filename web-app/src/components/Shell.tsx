@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  Bell, Cpu, FirstAidKit, Gauge, Info, MapPinArea, SquaresFour, Users, ArrowSquareOut, Lightning, Equals, Car, FileText, Stethoscope, LinkSimple, Moon, Sun, Check,
+  Bell, Cpu, FirstAidKit, Gauge, Info, MapPinArea, SquaresFour, Users, Lightning, Equals, Car, FileText, Stethoscope, LinkSimple, Moon, Sun, Check,
 } from "@phosphor-icons/react";
 import { useControls, type Page } from "../lib/controls";
 import type { Scenario } from "../lib/api";
@@ -134,11 +134,6 @@ export function Shell({ children }: { children: ReactNode }) {
                 <span className="pointer-events-none absolute left-14 z-20 translate-x-[-6px] whitespace-nowrap rounded-lg bg-ink px-2.5 py-1 text-xs font-medium text-white opacity-0 transition duration-300 group-hover:translate-x-0 group-hover:opacity-100">{label}</span>
               </button>
             ))}
-            <a href="/" title="Original HTML dashboard" aria-label="Open original dashboard"
-              className="press group relative mt-auto grid size-11 place-items-center rounded-full bg-ink/5 text-ink/70 ring-1 ring-ink/10 hover:bg-accent hover:text-white">
-              <ArrowSquareOut size={18} />
-              <span className="pointer-events-none absolute left-14 z-20 translate-x-[-6px] whitespace-nowrap rounded-lg bg-ink px-2.5 py-1 text-xs font-medium text-white opacity-0 transition duration-300 group-hover:translate-x-0 group-hover:opacity-100">Original dashboard</span>
-            </a>
           </aside>
           <main className="min-w-0">
             <motion.div key={page} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}>

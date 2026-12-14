@@ -272,7 +272,7 @@ def test_measured_scenario_needs_calibration(client) -> None:
 def test_capability_endpoints_answer_who_can_treat_what(client) -> None:
     cov = client.get("/api/v1/capability/coverage", params={"threshold_min": 10}).json()
     kinds = {r["emergency"]: r for r in cov["emergencies"]}
-    assert set(kinds) == {"general", "trauma", "cardiac", "stroke", "obstetric", "paediatric"}
+    assert set(kinds) == {"general", "trauma", "cardiac", "stroke", "obstetric", "paediatric", "neonatal", "burns"}
     for r in kinds.values():
         lv = r["by_evidence_pct"]
         assert lv["confirmed"] <= lv["tagged"] <= lv["name"] <= lv["probable"] <= 100.0   # weaker evidence never lowers coverage

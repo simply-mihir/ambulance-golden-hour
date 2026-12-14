@@ -1,6 +1,6 @@
 """GoldenHour AI: Streamlit dashboard.  Run: streamlit run dashboard/streamlit_app.py
 
-Reads the same CityService as the REST API and the HTML dashboard, so every number matches.
+Reads the same CityService as the REST API and the React dashboard, so every number matches.
 """
 
 from __future__ import annotations

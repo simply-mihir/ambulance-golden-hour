@@ -19,7 +19,7 @@ from src.api import precomputed  # noqa: E402
 from src.config import load_config  # noqa: E402
 
 EVIDENCE = ("confirmed", "tagged", "name", "probable")
-EMERGENCIES = ("general", "trauma", "cardiac", "stroke", "obstetric", "paediatric")
+EMERGENCIES = ("general", "trauma", "cardiac", "stroke", "obstetric", "paediatric", "neonatal", "burns")
 STATIONS = (0, 3)  # no new stations (the baseline) and the dashboard's default of three
 
 

@@ -20,7 +20,6 @@ flowchart LR
     OPT --> API[FastAPI CityService]
     COV --> API
     API --> R[React dashboard<br/>/app]
-    API --> H[HTML dashboard<br/>/]
     API --> S[Streamlit dashboard]
 ```
 

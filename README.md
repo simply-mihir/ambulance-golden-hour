@@ -34,18 +34,18 @@ Both run the committed snapshot, so what you see is what a fresh clone produces.
 - **Compact road graph** ([src/algorithms/graph.py](src/algorithms/graph.py)) — the 677k-edge network is stored in flat arrays (CSR) with the same interface and edge order as the dict graph, cutting its memory from about 430 MB to 115 MB with identical results (a test compares the two edge for edge).
 - **Offline Benchmark Suite** ([scripts/benchmark_algorithms.py](scripts/benchmark_algorithms.py)) — compares custom Dijkstra, custom A*, and NetworkX reference shortest paths across random OD queries.
 
-## 7-Page Dashboard (`http://127.0.0.1:8000`)
-1. **Overview**: Executive KPIs, response-time surface map, coverage bands, and clickable optimization impact chart.
-2. **Coverage Map**: Interactive click-to-route map (A* vs Dijkstra), layer toggles, and threshold slider.
-3. **Population Analytics**: Travel-time histogram, coverage donut, and sortable underserved wards table.
-4. **Hospital Accessibility**: Hospital catchment map & comparison table (with capacity interpretation caveat).
-5. **Station Optimization**: Interactive `k` & spacing controls, purple numbered station markers, marginal gains, and site explainability.
-6. **Algorithm Performance**: Dijkstra vs A* latency/explored-nodes charts and NetworkX verification status.
-7. **Before / After**: Synchronized side-by-side baseline vs optimized maps and ward-level improvement breakdown.
+## Dashboard pages (`http://127.0.0.1:8000/app/`)
+1. **Overview**: headline coverage, response-time map, coverage bands and the impact of adding stations.
+2. **Station siting**: choose how many stations to add (and the siting objective), see marginal gains, the optimality certificate and a before / after map.
+3. **Wards**: coverage by ward, sortable, with CSV export.
+4. **Hospitals**: catchment map and comparison table (with the capacity caveat).
+5. **Capability**: which hospitals can treat each of eight emergency types, how far people are from one, and a click-to-check patient location.
+6. **Algorithms**: Dijkstra vs A* latency and explored nodes, benchmark status and a live route finder.
+7. **Report**: a one-page summary that prints or saves as a PDF.
+8. **Assumptions**: the stated limits and data sources.
 
-## Three front ends, one engine
+## Two front ends, one engine
 
-- **HTML dashboard** (`uvicorn`, port 8000): the original 7-page Leaflet interface, unchanged.
 - **React dashboard** ([web-app/](web-app), served at `http://127.0.0.1:8000/app/` once the API is running): a
   dark-and-light analytics layout (Vite, React, TypeScript, Tailwind v4, Framer Motion, Phosphor icons,
   Leaflet; Geist fonts). A grey map with red demand blobs sits behind frosted stat cards, with a ward table,
@@ -125,8 +125,8 @@ installed Chrome (15 browser tests). GitHub Actions ([.github/workflows/ci.yml](
 ### Which hospital can treat which emergency
 
 The **Capability** page (and `/api/v1/capability/*`) answers the
-question for six emergency types: any acute emergency, major trauma, heart attack, stroke, childbirth and child
-emergency. Each hospital's services are graded by evidence (`confirmed` curated file, `tagged` OpenStreetMap,
+question for eight emergency types: any acute emergency, major trauma, heart attack, stroke, childbirth, child
+emergency, newborn emergency (needs a neonatal ICU) and serious burns (needs a burns unit). Each hospital's services are graded by evidence (`confirmed` curated file, `tagged` OpenStreetMap,
 `name`, `probable` large hospital), the Evidence control shows how the answer moves as weaker evidence is dropped,
 and a map click compares the nearest hospital with the nearest one that can actually treat the emergency. OSM
 carries a speciality for only 15 of 96 hospitals, so the hospitals that could treat each emergency were checked
@@ -214,7 +214,7 @@ The project is complete as a planning tool. What it does not claim, and what wou
   estimate under a chosen traffic scenario, not a dispatch time.
 - **Clinical definitions are simplified** (for example "stroke" means a neurology service is listed) and should be reviewed
   by a clinician before any operational use.
-- **The original HTML dashboard** has no capability page; the React and Streamlit dashboards do.
+- **One dashboard per audience.** The original single-file HTML dashboard was retired; the API redirects `/` to the React app at `/app/`.
 - **Free hosting.** Render's free instance is pinged every 10 minutes by an external cron job so it stays awake, and
   Streamlit Cloud every 3 hours (best effort; a hibernated Streamlit app wakes with one click). After changing code under
   `src/`, redeploy Render manually and reboot the Streamlit app, which keeps old modules in memory.
