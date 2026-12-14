@@ -1,7 +1,7 @@
 {
  "dataset": {
   "city": "Bengaluru",
-  "hospitals": 82,
+  "hospitals": 84,
   "nodes": 274317,
   "population": 13427522
  },
@@ -206,5 +206,5 @@
   "/api/v1/wards?candidate_strategy=underserved_population&k=3&mode=ambulance_reach&scenario=peak&threshold_min=30": "ec1843cac03e640717780778737fe5d3389a4786.json.gz",
   "/api/v1/wards?candidate_strategy=underserved_population&k=3&mode=ambulance_reach&scenario=peak&threshold_min=5": "0f5a280eebaa6c388f9345659c72696cde2f499e.json.gz"
  },
- "fingerprint": "1142388330393dcf1296f9c1b03e422f837bd5079c5dbc164e999493349ade94"
+ "fingerprint": "0b96e00f115507b16e7cd93ce89525dc8f1f1194733ae150e2e880e6637ed898"
 }

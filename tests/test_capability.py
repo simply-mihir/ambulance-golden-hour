@@ -55,6 +55,8 @@ def test_shipped_curated_file_is_consistent():
     from src.data.capability import CAPABILITIES
 
     snapshot = {r["id"]: r["name"] for r in csv.DictReader(open(ROOT / "data/snapshot/hospitals.csv", encoding="utf-8"))}
+    extras = list(csv.DictReader(open(ROOT / "data/hospitals_extra.csv", encoding="utf-8")))
+    snapshot.update({f"H{len(snapshot) + 1 + i:03d}": r["name"] for i, r in enumerate(extras)})   # ids continue the extract's
     rows = list(csv.DictReader(open(ROOT / "data/capability/curated.csv", encoding="utf-8")))
     assert rows
     for r in rows:

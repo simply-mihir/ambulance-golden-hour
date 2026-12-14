@@ -33,6 +33,8 @@ unclassified = 25
 [hospitals]
 # CSV columns: hospital_id,name,lat,lon[,emergency_department,trauma_level,beds]
 curated_csv = ""
+# Hospitals the OpenStreetMap extract lacks, appended after it (columns: name,lat,lon,emergency_department,source_url,note).
+extra_csv = "data/hospitals_extra.csv"
 # Only OSM facilities tagged emergency=yes count (many amenity=hospital entries are clinics).
 osm_require_emergency_yes = true
 max_snap_distance_m = 1000

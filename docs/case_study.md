@@ -48,11 +48,11 @@ and the benchmark, which report zero cost mismatches.
 
 | | Whole area | Core (within 15 km) |
 |---|---:|---:|
-| Covered today (ambulance reach) | 83.1% | 93.7% |
-| With 1 new station | 85.9% | 95.9% |
-| With 3 new stations | 88.9% | 97.6% |
+| Covered today (ambulance reach) | 83.2% | 93.8% |
+| With 1 new station | 86.0% | 96.0% |
+| With 3 new stations | 88.9% | 97.7% |
 
-- Three well-placed stations bring about **769,000 more people** inside the window (11.16 M to 11.93 M) and cut the
+- Three well-placed stations bring about **765,000 more people** inside the window (11.17 M to 11.94 M) and cut the
   90th-percentile travel time from 12.8 to 10.6 minutes.
 - Under normal (uncongested) traffic the core is already 99.3% covered, so the problem is a peak-hour problem.
 - The 15 to 25 km ring is only 18.0% covered at peak. That is partly real (sparse hospitals on the periphery) and

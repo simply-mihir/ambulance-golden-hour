@@ -32,32 +32,37 @@ It does **not** answer "is that hospital open, full or diverting right now". Tha
 
 ## 3. What the data says today (10-minute target, peak traffic)
 
-Evidence is graded per hospital. Of the 82 hospitals left in the network, how many qualify per emergency (the `confirmed` column counts hospitals whose services were checked against their own website, see section 5):
+Evidence is graded per hospital. Of the 84 hospitals left in the network (82 from OpenStreetMap plus 2 added, see section 5), how many qualify per emergency (the `confirmed` column counts hospitals whose services were checked against their own website, see section 5):
 
 | Emergency | confirmed | tagged | name | probable |
 |---|---:|---:|---:|---:|
-| Any acute emergency | 18 | 77 | 77 | 77 |
-| Major trauma | 16 | 17 | 17 | 26 |
-| Heart attack | 17 | 17 | 17 | 26 |
-| Stroke | 15 | 15 | 15 | 25 |
-| Childbirth emergency | 17 | 19 | 21 | 31 |
-| Child emergency | 17 | 19 | 20 | 30 |
+| Any acute emergency | 20 | 79 | 79 | 79 |
+| Major trauma | 17 | 18 | 18 | 28 |
+| Heart attack | 18 | 18 | 18 | 28 |
+| Stroke | 16 | 16 | 16 | 27 |
+| Childbirth emergency | 17 | 19 | 21 | 33 |
+| Child emergency | 17 | 19 | 20 | 32 |
+| Newborn emergency | 15 | 16 | 16 | 30 |
+| Serious burns | 5 | 5 | 5 | 5 |
 
 Share of people within 10 minutes of a hospital that can treat (whole 25 km area):
 
 | Emergency | confirmed | tagged | name | probable |
 |---|---:|---:|---:|---:|
-| Any acute emergency | 51.6% | 81.8% | 81.8% | 81.8% |
-| Major trauma | 51.3% | 58.4% | 58.4% | 76.1% |
-| Heart attack | 52.4% | 52.4% | 52.4% | 76.2% |
-| Stroke | 50.9% | 50.9% | 50.9% | 76.1% |
-| Childbirth emergency | 51.6% | 58.7% | 61.2% | 76.6% |
-| Child emergency | 44.9% | 55.0% | 58.5% | 76.6% |
+| Any acute emergency | 54.2% | 82.2% | 82.2% | 82.2% |
+| Major trauma | 53.5% | 60.6% | 60.6% | 76.5% |
+| Heart attack | 54.5% | 54.5% | 54.5% | 76.5% |
+| Stroke | 53.5% | 53.5% | 53.5% | 76.5% |
+| Childbirth emergency | 51.6% | 58.7% | 61.2% | 77.0% |
+| Child emergency | 44.9% | 55.0% | 58.5% | 77.0% |
+| Newborn emergency | 45.5% | 45.5% | 45.5% | 76.7% |
+| Serious burns | 38.1% | 38.1% | 38.1% | 38.1% |
 
 How to read it: **the answer still swings with how much unverified inference is accepted, but every emergency type now
 has a real floor.** Counting only hospitals whose own pages state the service, 51% of people live within 10 minutes of
-a hospital for trauma, 52% for heart attacks, 51% for stroke, 52% for childbirth and 45% for child emergencies;
-assuming every large hospital qualifies raises each to about 76%. The truth lies in between and depends on the
+a hospital for trauma, 55% for heart attacks, 54% for stroke, 52% for childbirth, 45% for child emergencies and
+45% for newborn emergencies (38% for burns, where nothing is assumed); assuming every large hospital qualifies raises each
+of the others to about 77%. The truth lies in between and depends on the
 hospitals not yet verified. Before verification, names and tags alone gave only 5.6% for heart attacks and 12% for stroke (nothing was confirmed). Note that for childbirth and child emergencies the names-and-tags level (59 to 61%) is above the confirmed level (45 to 52%): names and tags admit specialist hospitals and facilities that the strict reading of a hospital's own pages does not.
 
 ## 4. How the answer is built
@@ -78,18 +83,28 @@ treat only their own emergency, weaker evidence never lowers coverage, and that 
 
 ## 5. Verification done, and what is still unverified
 
-**Round three (2026-12-14): newborn and serious burns.** Two types were added because each needs one specific unit that
-a general hospital cannot be assumed to have. At the `confirmed` level 45% of people live within 10 minutes (peak
-traffic) of a hospital with a neonatal ICU, and 18% of a hospital with a burns unit. Newborn: 13 hospitals confirmed
-(Ramaiah, ESIC Rajajinagar and Sagar added to ten already recorded). Burns: only three confirmed, from their own pages:
-St John's (24x7 emergency services for trauma and burns, 26 beds, ICU backup), Ramaiah (acute, electrical and chemical
-burns in the plastic surgery department) and Vydehi (burns and burns reconstruction, with plastic surgeons in its 24/7
-emergency unit). No hospital is assumed to have a burns unit without a source, so the burns figure is the same at every
-evidence level. Not confirmed: Manipal branches (their pages describe burns patients in intensive care, not a unit),
-Sanjay Gandhi Institute (its plastic surgery pages describe trauma wound cover, not burns), and the Fortis, Sakra, Hosmat
-and Hinduja pages I could read. **Victoria Hospital, Bengaluru's main government burns facility, is not in the
-96-hospital dataset** (it was built from OpenStreetMap emergency-tagged facilities), so burns coverage here understates
-reality; adding it needs a new road-network snapshot.
+**Round three and four (2026-12-14): newborn and serious burns.** Two types were added because each needs one
+specific unit that a general hospital cannot be assumed to have. Burns is the weakest part of the data, so it got a
+second round.
+
+- *Burns.* Confirmed from the hospitals' own pages: St John's (24x7 emergency services for trauma and burns, 26 beds,
+  ICU backup), Ramaiah (acute, electrical and chemical burns in the plastic surgery department), Vydehi (burns and burns
+  reconstruction, plastic surgeons in its 24/7 emergency unit), **Victoria Hospital** (Government of Karnataka site:
+  casualty round the clock, ICU, CT, blood bank, and official notices for its Plastic Surgery and Burns department and
+  burns ward) and **Aster CMI** (24x7 emergency care for burns, and a Burn and Trauma ICU). No hospital is assumed to
+  have a burns unit without a source, so the burns figure is the same at every evidence level. Not confirmed: Manipal
+  branches (their pages describe burns patients in intensive care, not a unit) and Sanjay Gandhi Institute (its plastic
+  surgery pages describe trauma wound cover, not burns).
+- *Two hospitals added to the network.* Victoria Hospital and Aster CMI were missing from the OpenStreetMap extract
+  (Victoria lies about 220 m from Vanivilas, and the extract keeps one facility per 350 m; Aster CMI has no
+  `emergency=yes` tag). They are listed with sources in `data/hospitals_extra.csv` and appended after the extract as
+  H097 and H098, so every existing id keeps its meaning. This moved the whole picture slightly (for example heart attack
+  at the confirmed level went from 52.4% to 54.5%) and raised burns coverage from 18% to 38%. Other hospitals the extract
+  lacks may exist; only these two were checked.
+- *Newborn.* 15 hospitals confirmed (Ramaiah, ESIC Rajajinagar, Sagar, Fortis Bannerghatta Road and Aster CMI added to
+  ten already recorded). For Fortis Bannerghatta Road the hospital's location page lists Neonatology and the Fortis
+  neonatology page filtered to that hospital shows its team and a Level 3 NICU (the NICU wording is group-wide). The
+  Fortis Rajajinagar page shows no neonatology team, so no neonatal ICU is assumed there.
 
 **Method (2026-12-13, two rounds).** Round one covered the 26 hospitals that qualify for heart attacks at the
 `probable` level. Round two covered the other emergency types (trauma, stroke, childbirth, child) for the 32 hospitals

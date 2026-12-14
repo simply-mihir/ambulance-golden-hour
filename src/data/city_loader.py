@@ -66,6 +66,24 @@ def _resolve(path: str) -> Path:
     return p if p.is_absolute() else ROOT / p
 
 
+def load_extra_hospitals(path: Path, graph: RoadGraph, start: int) -> list[Hospital]:
+    """Hospitals the OpenStreetMap extract lacks (each row names its source), appended after the extract.
+
+    Ids continue the extract's numbering (H097, H098, ...), so existing ids and curated rows keep their meaning.
+    """
+    out: list[Hospital] = []
+    with path.open(newline="", encoding="utf-8") as f:
+        for i, row in enumerate(csv.DictReader(f)):
+            lat, lon = float(row["lat"]), float(row["lon"])
+            node = graph.nearest_node(lat, lon)
+            out.append(Hospital(
+                id=f"H{start + i:03d}", name=row["name"].strip(), lat=lat, lon=lon, node_id=node,
+                snap_distance_m=haversine_meters(lat, lon, *graph.nodes[node]),
+                emergency_department=(row.get("emergency_department") or "").strip() or "yes",
+            ))
+    return out
+
+
 def load_hospital_csv(path: Path, graph: RoadGraph) -> list[Hospital]:
     """Load a curated emergency-hospital list. Rows marked emergency_department=no are skipped."""
     hospitals: list[Hospital] = []
@@ -226,6 +244,9 @@ def load_bengaluru_dataset(force_refresh: bool = False) -> CityDataset:
             inputs.append(_resolve(csv_path).read_text(encoding="utf-8"))
     if roads.get("snapshot") and (_resolve(roads["snapshot"]) / "meta.json").exists():
         inputs.append((_resolve(roads["snapshot"]) / "meta.json").read_text(encoding="utf-8"))
+    extra_path = _resolve(hosp_cfg["extra_csv"]) if hosp_cfg.get("extra_csv") else None
+    if extra_path and extra_path.exists():
+        inputs.append(extra_path.read_text(encoding="utf-8"))
     digest = hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()[:10]
     cache_file = CACHE_DIR / f"{city['id']}_v4_{digest}.pkl"
 
@@ -334,6 +355,8 @@ def load_bengaluru_dataset(force_refresh: bool = False) -> CityDataset:
             explicit_pct = 0.0
 
 
+    if extra_path and extra_path.exists() and not hosp_cfg["curated_csv"]:
+        hospitals = hospitals + load_extra_hospitals(extra_path, road_graph, start=len(hospitals) + 1)
     if hosp_cfg["curated_csv"]:
         hospitals = load_hospital_csv(_resolve(hosp_cfg["curated_csv"]), road_graph)
     if not hospitals:
