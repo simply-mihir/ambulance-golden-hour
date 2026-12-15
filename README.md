@@ -16,6 +16,8 @@
 [![Streamlit demo](https://img.shields.io/badge/Live_Demo-Streamlit-FF4B4B?logo=streamlit&logoColor=white)](https://goldenhour-bengaluru.streamlit.app/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
+**Built for the Samsung Innovation Campus Coding & Programming Case Study.**
+
 *A geospatial routing and facility-location system on a 274,000-node road graph: where an ambulance cannot reach people inside the golden window, which hospital can actually treat each emergency, and where the next ambulance stations should go. Every shortest-path routine is written from scratch, every plan carries a proof of how close to optimal it is, and every page says plainly what the model does not know.*
 
 **[React dashboard and API](https://goldenhour-api-o4lb.onrender.com/app/)** · **[Streamlit dashboard](https://goldenhour-bengaluru.streamlit.app/)** · **[Demo videos](#demo-videos)** · **[Case study](docs/case_study.md)** · **[Architecture](docs/architecture.md)**
@@ -60,6 +62,7 @@
 
 | | |
 |---|---|
+| **Context** | Made for the Samsung Innovation Campus Coding & Programming Case Study |
 | **Problem** | Survival after trauma or cardiac arrest depends on how fast care arrives. Which of Bengaluru's 13.4 million people cannot be reached inside a 10 minute target, which hospital can really treat their emergency, and where should new ambulance bases go? |
 | **Result** | At peak traffic `84.0%` of people are inside 10 minutes of an ambulance base today (`93.9%` in the core). Three new stations raise that to `89.7%` (`97.8%` core), about `765,000` more people, and cut the slowest-10% travel time from `12.5` to `10.2` minutes |
 | **Optimality** | Every siting plan reports a proven lower bound: the three-station plan is at least `80%` of the best possible coverage over the 250 candidate sites |
@@ -86,7 +89,7 @@
 
 ## Overview
 
-GoldenHour AI answers three planning questions for an emergency medical service, for any city whose roads, hospitals and population can be loaded:
+GoldenHour AI was made for the **Samsung Innovation Campus Coding & Programming Case Study**. It answers three planning questions for an emergency medical service, for any city whose roads, hospitals and population can be loaded:
 
 1. **Who is out of reach?** For a chosen travel-time target (5, 10, 15, 20 or 30 minutes), traffic scenario and dispatch delay, what share of people can be reached, and which wards are worst served?
 2. **Which hospital can treat this?** For eight emergency types, which hospitals qualify, how far are people from one, and how much of the answer depends on weak evidence?
