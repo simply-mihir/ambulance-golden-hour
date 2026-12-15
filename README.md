@@ -502,8 +502,8 @@ flowchart TB
 | Measure | Effect |
 |---|---|
 | Compact CSR graph | Road graph memory drops from about 430 MB to 115 MB, identical results |
-| Low-memory mode | Caps caches; idles near 320 MB and peaks near 390 MB |
-| Committed precomputed store | Default views answered from disk at about 290 MB |
+| Low-memory mode | Caps caches and computes other views on demand, one at a time; idles near 320 MB and peaks near 390 MB while computing |
+| Committed precomputed store | Default views answered from disk; a cold start that only serves stored answers sits near 290 MB |
 | Stale-store switch-off | A mismatched fingerprint disables the store instead of serving wrong numbers |
 
 ### 10. React app data flow
@@ -735,7 +735,7 @@ The repository ships one calibration, from the public BMTC bus GPS dataset of th
 |---|---|---|
 | Roads and hospitals | OpenStreetMap via OSMnx, 25 km around central Bengaluru | 96 facilities tagged `emergency=yes`; 14 non-emergency ones left out leaves 82, plus 14 added extras. Speeds are OSM tags or the fallback table in the config |
 | Population | [WorldPop](https://www.worldpop.org) 2020, 100 m building-constrained grid for India (CC BY 4.0) | Turned into `data/population/cells.csv` by `scripts/fetch_population.py`; each cell goes to its nearest road node. The raw 531 MB raster goes in `data/raw/` and is not committed |
-| Wards | 541 OSM ward polygons, with village polygons where no ward exists | `data/population/wards.geojson`. About 2.4% of people fall outside every polygon; they are counted in totals but not ranked |
+| Wards | 778 wards: OSM ward polygons, with village polygons where no ward exists | `data/population/wards.geojson`. About 2.4% of people fall outside every polygon; they are counted in totals but not ranked |
 | Hospital capability | Hospital websites (curated), OSM tags | `data/capability/curated.csv`, `data/capability/osm_tags.csv` |
 | Extra hospitals | Official pages, geocoded | `data/hospitals_extra.csv` |
 | Traffic calibration | CNI 2022 BMTC bus GPS dataset | `data/calibration/traffic.json` |
@@ -801,7 +801,7 @@ The first start loads the network and builds landmarks in about 10 seconds and u
 
 Locally, the Playwright suite can use an installed Chrome: `PW_CHANNEL=chrome PW_PYTHON=/path/to/.venv/bin/python npx playwright test`.
 
-**Small hosts (512 MB).** Set `GOLDENHOUR_LOW_MEMORY=1` (the Dockerfile and `render.yaml` do). It caps the result caches and, instead of pre-building every combination, requests each page's default view once at startup; the API then idles near 320 MB and peaks near 390 MB, with identical results.
+**Small hosts (512 MB).** Set `GOLDENHOUR_LOW_MEMORY=1` (the Dockerfile and `render.yaml` do). It caps the result caches and, instead of pre-building every combination, requests each page's default view once at startup; the API then idles near 320 MB (about 290 MB right after a cold start that only serves stored answers) and peaks near 390 MB while computing a new view, with identical results.
 
 **Another city.** `scripts/new_city.py` writes `config/cities/<id>.toml` and prints the commands that build its data; point `GOLDENHOUR_CONFIG` at it. A curated hospital list with beds and trauma level goes in `hospitals.curated_csv` (see [data/templates](data/templates)). One city runs per service; rebuilding the OSM extract from scratch is slow and peaks near 2 GB.
 

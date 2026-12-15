@@ -63,7 +63,7 @@ and the benchmark, which report zero cost mismatches.
 - Across 25 combinations of congestion and missing hospitals, baseline coverage ranges from 72% to 91% and three stations
   always help (+3 to +8 points). The peak-scenario sites keep 90% of each scenario's best gain on average
   ([robustness.md](robustness.md), [sensitivity.md](sensitivity.md)).
-- A* with ALT landmarks expands about 7.5x fewer nodes than Dijkstra (4.0x median speedup in time) with identical costs.
+- A* with ALT landmarks expands about 7.5x fewer nodes than Dijkstra (4.2x median speedup in time) with identical costs.
 
 ## 5. Limitations (read these before quoting a number)
 
