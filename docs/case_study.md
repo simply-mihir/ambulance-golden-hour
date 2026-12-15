@@ -77,7 +77,7 @@ and the benchmark, which report zero cost mismatches.
   fragile across scenarios (the same site is re-chosen in 20 to 40% of scenarios), but the coverage gain is not
   (90% of the best gain is kept on average).
 - Proposed stations are ambulance bases, so they do not change *hospital access*.
-- Whether a hospital can treat a given emergency is graded by evidence, not certified. 21 hospitals were confirmed from
+- Whether a hospital can treat a given emergency is graded by evidence, not certified. 23 hospitals were confirmed from
   their own websites and 12 candidates have no official evidence, giving a range per emergency type of 45% to 52% (confirmed
   only) up to about 76% (every large hospital assumed capable) of people within 10 minutes of a capable hospital. See [hospital_capability_requirements.md](hospital_capability_requirements.md).
 - Dispatch delay and the busy share are single numbers you set, not distributions. Ambulance availability is modelled as

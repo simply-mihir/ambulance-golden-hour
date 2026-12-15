@@ -206,7 +206,7 @@ limitations, and [docs/demo_script.md](docs/demo_script.md) for the walkthrough.
 
 The project is complete as a planning tool. What it does not claim, and what would need outside input:
 
-- **Capability is evidence-graded, not certified.** 21 hospitals are confirmed from their own websites (sources in
+- **Capability is evidence-graded, not certified.** 23 hospitals are confirmed from their own websites (sources in
   [data/capability/curated.csv](data/capability/curated.csv)); 12 have no usable official source and every dashboard flags
   them "not verified, call before travelling". Reviews and forums were tried and added nothing usable. Phone calls to those
   hospitals are the only way to close the gap.
