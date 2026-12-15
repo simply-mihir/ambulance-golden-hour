@@ -1023,6 +1023,7 @@ ambulance-golden-hour/
 | [docs/sensitivity.md](docs/sensitivity.md) | Results against the congestion multiplier and missing hospitals |
 | [docs/robustness.md](docs/robustness.md) | Study-area boundary and a 25-scenario ensemble |
 | [docs/demo_script.md](docs/demo_script.md) | Walkthrough script for a demo |
+| [docs/presentation/GoldenHour_AI_Case_Study.pptx](docs/presentation/GoldenHour_AI_Case_Study.pptx) | 8-slide case study presentation (problem, solution, feasibility, impact) |
 
 ---
 
