@@ -767,12 +767,12 @@ The repository ships a compact road-network snapshot ([data/snapshot](data/snaps
 | Layer | Technology | Used for |
 |---|---|---|
 | Language | Python 3.11+ (Docker uses 3.12) | Algorithms, data pipeline, API, Streamlit |
-| Geospatial | OSMnx, Shapely, rasterio (population rebuild only), pandas | Road and hospital extraction, ward polygons, population allocation |
+| Geospatial and data | OSMnx, Shapely, rasterio (population rebuild only), NumPy, pandas, GeoJSON | Road and hospital extraction, ward polygons, population allocation |
 | Algorithms | Own heap, Dijkstra, A\*, ALT, CELF; NetworkX for verification only | Routing and siting |
-| API | FastAPI, Uvicorn, httpx, requests | Typed REST service, OpenAPI docs |
-| React app | React, Vite, TypeScript, Tailwind CSS v4, Framer Motion, Phosphor icons, Leaflet, Geist fonts | The main dashboard |
+| API | FastAPI, Pydantic, Uvicorn, httpx, requests | Typed REST service, OpenAPI docs |
+| React app | React, Vite, TypeScript, Tailwind CSS v4, Framer Motion, Phosphor icons, Leaflet, React Markdown, Geist fonts | The main dashboard |
 | Streamlit app | Streamlit, Plotly | The second dashboard |
-| Testing | pytest, Playwright | 61 Python tests, 15 browser tests |
+| Testing | pytest, Playwright, Node.js and npm for the web build | 61 Python tests, 15 browser tests |
 | DevOps | Docker, GitHub Actions, Render, Streamlit Cloud, cron-job.org | Containers, CI, hosting, keep-alives |
 | Docs | Markdown, Mermaid | Case study, architecture, studies |
 
