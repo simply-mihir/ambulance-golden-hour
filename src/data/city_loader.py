@@ -242,8 +242,11 @@ def load_bengaluru_dataset(force_refresh: bool = False) -> CityDataset:
     for csv_path in (hosp_cfg["curated_csv"], pop_cfg["source_csv"], pop_cfg.get("ward_geojson", "")):
         if csv_path:
             inputs.append(_resolve(csv_path).read_text(encoding="utf-8"))
-    if roads.get("snapshot") and (_resolve(roads["snapshot"]) / "meta.json").exists():
-        inputs.append((_resolve(roads["snapshot"]) / "meta.json").read_text(encoding="utf-8"))
+    if roads.get("snapshot"):
+        snap = _resolve(roads["snapshot"])
+        for name in ("meta.json", "hospitals.csv"):   # the snapshot's hospital list feeds the dataset too
+            if (snap / name).exists():
+                inputs.append((snap / name).read_text(encoding="utf-8"))
     extra_path = _resolve(hosp_cfg["extra_csv"]) if hosp_cfg.get("extra_csv") else None
     if extra_path and extra_path.exists():
         inputs.append(extra_path.read_text(encoding="utf-8"))

@@ -129,11 +129,11 @@ question for eight emergency types: any acute emergency, major trauma, heart att
 emergency, newborn emergency (needs a neonatal ICU) and serious burns (needs a burns unit). Each hospital's services are graded by evidence (`confirmed` curated file, `tagged` OpenStreetMap,
 `name`, `probable` large hospital), the Evidence control shows how the answer moves as weaker evidence is dropped,
 and a map click compares the nearest hospital with the nearest one that can actually treat the emergency. OSM
-carries a speciality for only 15 of 96 hospitals (two more major hospitals, Victoria and Aster CMI, were added from [data/hospitals_extra.csv](data/hospitals_extra.csv)), so the hospitals that could treat each emergency were checked
-against their own websites on 2026-12-13 and 23 are recorded as `confirmed`, each with source URLs, in
-[data/capability/curated.csv](data/capability/curated.csv); 12 candidates have no official evidence and stay unverified
-and flagged. The result is still a range, but a bounded one: counting only confirmed hospitals, 45% to 55% of people live
-within 10 minutes (peak) of a hospital for each of the six core emergency types (45% for newborn, 38% for burns), against about 76% if every large hospital is assumed
+carries a speciality for only 15 of 96 hospitals (14 more hospitals, including Victoria, Aster CMI, Apollo, Narayana and Fortis sites, were added from [data/hospitals_extra.csv](data/hospitals_extra.csv)), so the hospitals that could treat each emergency were checked
+against their own websites on 2026-12-13 and 33 are recorded as `confirmed`, each with source URLs, in
+[data/capability/curated.csv](data/capability/curated.csv); 63 of the 96 hospitals have no official evidence and stay unverified
+and flagged. The result is still a range, but a bounded one: counting only confirmed hospitals, 45% to 63% of people live
+within 10 minutes (peak) of a hospital for each of the six core emergency types (53% for newborn, 38% for burns), against about 78% if every large hospital is assumed
 capable (before verification, names and tags alone gave 5.6% for heart attacks and 12% for stroke). The full requirements, method, per-hospital results and limits are in
 [docs/hospital_capability_requirements.md](docs/hospital_capability_requirements.md).
 
@@ -162,20 +162,20 @@ multipliers) are in [config/default.toml](config/default.toml).
 
 ## Example output (live data, 10 min target, peak scenario)
 
-13.43M represented people, 84 emergency-capable hospitals, ambulance-reach mode, assumed 1.35x peak multiplier, 25 km study area.
+13.43M represented people, 96 emergency-capable hospitals, ambulance-reach mode, assumed 1.35x peak multiplier, 25 km study area.
 Reproduce with `python -m scripts.precompute --scenario peak`.
 
 | Metric | Baseline | +1 station | +3 stations |
 |---|---:|---:|---:|
-| Population within 10 min | 11,171,531 | 11,545,445 | 11,936,163 |
-| Coverage % (whole area) | 83.20 | 85.98 | 88.89 |
-| Coverage % (core, within 15 km) | 93.80 | 95.99 | 97.65 |
-| Weighted mean time (min) | 6.25 | 5.99 | 5.65 |
-| p90 time (min) | 12.79 | 12.09 | 10.57 |
+| Population within 10 min | 11,279,093 | 11,653,007 | 12,043,725 |
+| Coverage % (whole area) | 84.00 | 86.78 | 89.69 |
+| Coverage % (core, within 15 km) | 93.92 | 96.11 | 97.78 |
+| Weighted mean time (min) | 6.04 | 5.78 | 5.44 |
+| p90 time (min) | 12.45 | 11.64 | 10.16 |
 
-Hospital access (location to nearest hospital, no new stations) is 82.17% within 10
-minutes in the same scenario. With free-flow speeds the baseline is 94.18% and three
-stations reach 96.87%. [docs/sensitivity.md](docs/sensitivity.md) shows how these move
+Hospital access (location to nearest hospital, no new stations) is 83.05% within 10
+minutes in the same scenario. With free-flow speeds the baseline is 94.80% and three
+stations reach 97.37%. [docs/sensitivity.md](docs/sensitivity.md) shows how these move
 with the congestion multiplier and with hospitals missing from the OSM list. A call-handling
 delay can be set in the dashboards; it shortens the travel budget minute for minute.
 
@@ -185,8 +185,8 @@ delay can be set in the dashboards; it shortens the travel budget minute for min
   coverage over the 250 candidate sites (the bound is conservative; swap refinement improves greedy by 2 to 3%
   at k=8). The equity objective costs about 0.1 percentage points of headline coverage and moves people out of
   under-served wards (at k=3, 981k instead of 1.04M people live in wards below 80% coverage).
-- **The study-area edge matters, so both figures are shown.** People within 12 km are 98.4% covered already
-  and within 15 km 93.8%; the 15 to 25 km ring is only 18.0% covered at peak because hospitals just outside the
+- **The study-area edge matters, so both figures are shown.** People within 12 km are 98.6% covered already
+  and within 15 km 93.9%; the 15 to 25 km ring is only 23.0% covered at peak because hospitals just outside the
   25 km extract are not modelled ([docs/robustness.md](docs/robustness.md)). The whole-area number is a
   conservative citywide figure, the core number is the fairer one for the city itself, and the `Core`
   siting strategy only places stations inside the core radius.
@@ -206,8 +206,8 @@ limitations, and [docs/demo_script.md](docs/demo_script.md) for the walkthrough.
 
 The project is complete as a planning tool. What it does not claim, and what would need outside input:
 
-- **Capability is evidence-graded, not certified.** 23 hospitals are confirmed from their own websites (sources in
-  [data/capability/curated.csv](data/capability/curated.csv)); 12 have no usable official source and every dashboard flags
+- **Capability is evidence-graded, not certified.** 33 hospitals are confirmed from their own websites (sources in
+  [data/capability/curated.csv](data/capability/curated.csv)); 63 have no usable official source and every dashboard flags
   them "not verified, call before travelling". Reviews and forums were tried and added nothing usable. Phone calls to those
   hospitals are the only way to close the gap.
 - **No live status.** Beds, specialists on duty and ambulance availability are not modelled; travel time is a road

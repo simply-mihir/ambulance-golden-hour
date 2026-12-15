@@ -48,14 +48,14 @@ and the benchmark, which report zero cost mismatches.
 
 | | Whole area | Core (within 15 km) |
 |---|---:|---:|
-| Covered today (ambulance reach) | 83.2% | 93.8% |
-| With 1 new station | 86.0% | 96.0% |
-| With 3 new stations | 88.9% | 97.7% |
+| Covered today (ambulance reach) | 84.0% | 93.9% |
+| With 1 new station | 86.8% | 96.1% |
+| With 3 new stations | 89.7% | 97.8% |
 
-- Three well-placed stations bring about **765,000 more people** inside the window (11.17 M to 11.94 M) and cut the
-  90th-percentile travel time from 12.8 to 10.6 minutes.
+- Three well-placed stations bring about **765,000 more people** inside the window (11.28 M to 12.04 M) and cut the
+  90th-percentile travel time from 12.5 to 10.2 minutes.
 - Under normal (uncongested) traffic the core is already 99.3% covered, so the problem is a peak-hour problem.
-- The 15 to 25 km ring is only 18.0% covered at peak. That is partly real (sparse hospitals on the periphery) and
+- The 15 to 25 km ring is only 23.0% covered at peak. That is partly real (sparse hospitals on the periphery) and
   partly an artefact of hospitals beyond the boundary; both statements are in the robustness study.
 - The plan is provably at least 80% of the best possible coverage over the candidate set. The equity objective gives up
   about 0.1 percentage points of coverage and lowers the number of people living in wards below 80% coverage
@@ -77,9 +77,9 @@ and the benchmark, which report zero cost mismatches.
   fragile across scenarios (the same site is re-chosen in 20 to 40% of scenarios), but the coverage gain is not
   (90% of the best gain is kept on average).
 - Proposed stations are ambulance bases, so they do not change *hospital access*.
-- Whether a hospital can treat a given emergency is graded by evidence, not certified. 23 hospitals were confirmed from
-  their own websites and 12 candidates have no official evidence, giving a range per emergency type of 45% to 52% (confirmed
-  only) up to about 76% (every large hospital assumed capable) of people within 10 minutes of a capable hospital. See [hospital_capability_requirements.md](hospital_capability_requirements.md).
+- Whether a hospital can treat a given emergency is graded by evidence, not certified. 33 hospitals were confirmed from
+  their own websites and 63 of 96 have no official evidence, giving a range per emergency type of 45% to 63% (confirmed
+  only) up to about 78% (every large hospital assumed capable) of people within 10 minutes of a capable hospital. See [hospital_capability_requirements.md](hospital_capability_requirements.md).
 - Dispatch delay and the busy share are single numbers you set, not distributions. Ambulance availability is modelled as
   "nearest base busy, so use the next-nearest" with independent bases; queues and simultaneous calls are not simulated.
 - Peak traffic is an assumed multiplier until observed trips are supplied: `scripts/calibrate_traffic.py` then adds a
