@@ -245,7 +245,26 @@ Peak-traffic scenario (assumed `1.35x` multiplier), 10 minute target, ambulance-
 
 ## Architecture
 
-One FastAPI `CityService` loads the road graph, hospitals, population and wards once and answers every question; both dashboards are thin front ends over it.
+One FastAPI `CityService` loads the road graph, hospitals, population and wards once and answers every question; both dashboards are thin front ends over it. This section walks through the system from the outside in: the big picture, where each piece runs, how a request is answered, how the data is built, and how each algorithm and quality gate fits in.
+
+**Diagrams in this section**
+
+| # | Diagram | Question it answers |
+|---|---|---|
+| 1 | [System overview](#1-system-overview) | What are the pieces and how do they connect? |
+| 2 | [Deployment topology](#2-deployment-topology) | Where does each piece run? |
+| 3 | [Request lifecycle](#3-request-lifecycle) | What happens when a control changes? |
+| 4 | [Data build pipeline](#4-data-build-pipeline) | Where does each committed data file come from? |
+| 5 | [Coverage computation](#5-coverage-computation) | How is a coverage percentage produced? |
+| 6 | [Station siting algorithm](#6-station-siting-algorithm) | How are sites chosen and certified? |
+| 7 | [Capability grading](#7-capability-grading) | How is "can this hospital treat it?" decided? |
+| 8 | [Traffic calibration](#8-traffic-calibration) | How does the measured scenario arise? |
+| 9 | [Precomputed store and memory strategy](#9-precomputed-store-and-memory-strategy) | How does it fit in 512 MB? |
+| 10 | [React app data flow](#10-react-app-data-flow) | How do URL, API and screen stay in step? |
+| 11 | [Module dependencies](#11-module-dependencies) | Who imports whom? |
+| 12 | [CI and release flow](#12-ci-and-release-flow) | How is a change tested and shipped? |
+
+### 1. System overview
 
 ```mermaid
 flowchart LR
@@ -253,10 +272,12 @@ flowchart LR
         OSM[("OpenStreetMap<br/>roads, hospitals, wards")]
         WP[("WorldPop 100 m<br/>population")]
         CAP[("Capability CSVs<br/>curated + OSM tags")]
+        EXTRA[("Extra hospitals<br/>missing from OSM")]
         CAL[("Traffic calibration<br/>CNI-22 bus GPS")]
     end
     OSM --> L["Loader + snapshot<br/>src/data"]
     WP --> L
+    EXTRA --> L
     CAP --> L
     L --> G["Compact CSR road graph<br/>274k nodes, 677k edges"]
     G --> MS["Multi-source Dijkstra<br/>reach and access"]
@@ -268,6 +289,320 @@ flowchart LR
     PRE[("Precomputed store<br/>data/precomputed")] --> SVC
     SVC -->|"/api/v1/*"| REACT["React dashboard<br/>/app/"]
     SVC --> ST["Streamlit dashboard"]
+```
+
+### 2. Deployment topology
+
+```mermaid
+flowchart TB
+    DEV["Developer<br/>git push"] --> GH[("GitHub<br/>simply-mihir/ambulance-golden-hour")]
+    GH -->|"every push"| CI["GitHub Actions<br/>pytest, build, Playwright"]
+    GH -->|"Manual Deploy<br/>Deploy latest commit"| RENDER
+    GH -->|"auto-redeploy on push"| STC
+
+    subgraph RENDER["Render free plan, Docker, 512 MB"]
+        direction TB
+        API["FastAPI + CityService<br/>GOLDENHOUR_LOW_MEMORY=1"]
+        STATIC["React bundle<br/>web-app/dist at /app/"]
+        STORE[("data/precomputed<br/>254 answers")]
+        API --- STATIC
+        API --- STORE
+    end
+
+    subgraph STC["Streamlit Community Cloud"]
+        STAPP["Streamlit app<br/>CityService in process"]
+    end
+
+    CRON["cron-job.org"] -->|"GET /health every 10 min"| API
+    CRON -->|"GET every 3 h"| STAPP
+    USER1["Reviewer browser"] -->|"/app/ and /api/v1/*"| API
+    USER2["Reviewer browser"] --> STAPP
+```
+
+### 3. Request lifecycle
+
+What happens when a reviewer changes a control, for example the traffic scenario:
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as Reviewer
+    participant R as React app
+    participant A as FastAPI
+    participant P as Precomputed store
+    participant C as CityService
+    participant G as Road graph
+
+    U->>R: Click Measured traffic
+    R->>R: Write state to the URL hash and start loading signal
+    R->>A: GET /api/v1/overview with full parameters
+    A->>P: Look up key and check fingerprint
+    alt Fresh precomputed answer exists
+        P-->>A: Stored JSON bytes
+        A-->>R: 200 with header X-Precomputed 1
+    else No stored answer
+        A->>C: Compute overview
+        alt Result is in the in-memory cache
+            C-->>A: Cached result
+        else Cold
+            C->>G: Multi-source Dijkstra and coverage
+            G-->>C: Times per node
+            C->>C: Weight by population and cache the result
+            C-->>A: Fresh result
+        end
+        A-->>R: 200 JSON
+    end
+    R->>R: Stop loading signal and redraw
+    R-->>U: Updated map and cards
+```
+
+### 4. Data build pipeline
+
+Everything below runs offline, once, and its output is committed so a fresh clone needs no downloads:
+
+```mermaid
+flowchart TB
+    subgraph SRC["External sources"]
+        OVP["Overpass API<br/>OpenStreetMap"]
+        WPR["WorldPop 2020<br/>100 m raster, 531 MB"]
+        WEB["Hospital websites"]
+        CNI["CNI 2022<br/>BMTC bus GPS"]
+    end
+
+    OVP -->|"scripts/build_snapshot.py"| SNAP[("data/snapshot<br/>graph.npz, hospitals.csv, meta.json")]
+    OVP -->|"scripts/fetch_capability_tags.py"| TAGS[("data/capability/osm_tags.csv")]
+    WPR -->|"scripts/fetch_population.py"| POP[("data/population<br/>cells.csv, wards.geojson")]
+    WEB -->|"manual verification<br/>with source URLs"| CUR[("data/capability/curated.csv<br/>33 hospitals")]
+    WEB -->|"manual, geocoded"| EXT[("data/hospitals_extra.csv<br/>14 hospitals")]
+    CNI -->|"scripts/calibrate_traffic.py"| CALJ[("data/calibration/traffic.json<br/>x3.19, 898 trips")]
+
+    SNAP --> BUILD["Dataset build<br/>src/data/city_loader.py"]
+    POP --> BUILD
+    TAGS --> BUILD
+    CUR --> BUILD
+    EXT --> BUILD
+    BUILD -->|"scripts/build_prebuilt.py"| PRE[("data/prebuilt<br/>dataset pickle")]
+    BUILD -->|"scripts/precompute_responses.py"| STORE[("data/precomputed<br/>254 answers + fingerprint")]
+    CALJ --> STORE
+    BUILD -->|"scripts/benchmark_algorithms.py"| BENCH[("data/benchmark_reference.json")]
+    BUILD -->|"scripts/sensitivity.py<br/>scripts/robustness.py"| DOCS[("docs/sensitivity.md<br/>docs/robustness.md")]
+```
+
+### 5. Coverage computation
+
+```mermaid
+flowchart TB
+    IN["Inputs: target minutes, dispatch delay,<br/>scenario multiplier, busy share, mode"] --> BUDGET["Travel budget<br/>= target - delay"]
+    BUDGET --> MODE{"Mode"}
+    MODE -->|"hospital_access"| REV["Reverse the graph<br/>multi-source Dijkstra from hospitals"]
+    MODE -->|"ambulance_reach"| FWD["Forward multi-source Dijkstra<br/>from hospitals + new stations"]
+    REV --> T["Travel time per road node"]
+    FWD --> T
+    T --> SCALE["Multiply by scenario factor<br/>0.85, 1.0, 1.35 or measured"]
+    SCALE --> BUSY{"Busy share greater than 0?"}
+    BUSY -->|"yes"| TWO["Two-nearest-base search<br/>expected time mixes nearest and second nearest"]
+    BUSY -->|"no"| ONE["Nearest base only"]
+    TWO --> COVD["Covered if time within budget"]
+    ONE --> COVD
+    COVD --> POPW["Weight by people at each node<br/>WorldPop cells snapped to road nodes"]
+    POPW --> OUT["Coverage percent, mean, median, p90,<br/>bands 0-10 / 10-20 / 20-30 / 30+,<br/>ward ranking, catchments"]
+    OUT --> CORE["Report whole area and core within 15 km"]
+```
+
+### 6. Station siting algorithm
+
+```mermaid
+flowchart TB
+    S0["Start: current coverage with existing bases"] --> S1["Pick up to 250 candidate nodes<br/>from the largest underserved clusters<br/>at least 1 km apart"]
+    S1 --> S2["For each candidate run a time-limited Dijkstra<br/>to get its reach set"]
+    S2 --> S3["Lazy greedy CELF<br/>keep a max-heap of stale marginal gains"]
+    S3 --> S4{"Top gain still valid<br/>after re-evaluation?"}
+    S4 -->|"no"| S3
+    S4 -->|"yes"| S5["Select the site and update covered people"]
+    S5 --> S6{"k sites chosen?"}
+    S6 -->|"no"| S3
+    S6 -->|"yes"| S7["1-swap local search<br/>replace a chosen site by a better outside candidate"]
+    S7 --> S8{"Any improving swap?"}
+    S8 -->|"yes"| S7
+    S8 -->|"no"| S9["Final plan with marginal gain per site"]
+    S9 --> S10["Certificate: for set S<br/>OPT is at most f of S plus the k largest marginal gains over S"]
+    S10 --> S11["Tightest bound over all prefixes of the plan<br/>gives at least X percent of the best possible"]
+
+    EQ["Equity objective (optional)<br/>weight = 1 + lambda x (1 - ward coverage)"] -.->|"changes what is maximised"| S3
+```
+
+Why this is sound: coverage is monotone and submodular, so lazy greedy loses nothing against plain greedy and is within `1 - 1/e` of optimal; the swap step removes greedy's classic traps; and the bound lets every plan state how close to optimal it provably is.
+
+### 7. Capability grading
+
+```mermaid
+flowchart TB
+    H["Hospital<br/>name + OSM tags"] --> CLS{"Facility class from tags and name"}
+    CLS -->|"lab, dental, eye, hair, cosmetic,<br/>oncology, primary care or clinic"| EXC["Left out of the network<br/>14 facilities, list shown in the dashboards"]
+    CLS -->|"cardiac, maternity or children's"| SPEC["Specialist<br/>qualifies for its own emergency type only"]
+    CLS -->|"trauma, large or general hospital"| GEN["General hospital"]
+
+    SPEC --> CAPS["Capabilities, each with an evidence level"]
+    GEN --> CAPS
+    CAPS --> E1["probable<br/>large hospital, assumed"]
+    CAPS --> E2["name<br/>implied by the name"]
+    CAPS --> E3["tagged<br/>OSM speciality tag"]
+    CAPS --> E4["confirmed<br/>curated.csv from the hospital's own site<br/>can add or remove a capability"]
+
+    E1 --> PROF["Profile: 13 capabilities with evidence"]
+    E2 --> PROF
+    E3 --> PROF
+    E4 --> PROF
+
+    PROF --> EM["Emergency definition<br/>all-of groups of any-of capabilities"]
+    EM --> LVL{"User picks the weakest evidence that still counts"}
+    LVL --> SET["Capable hospital set"]
+    SET --> REV2["Reverse multi-source Dijkstra from the capable set only"]
+    REV2 --> RES["Share of people within target of a capable hospital<br/>shown at all four evidence levels"]
+    SET --> CHK["Patient check<br/>nearest hospital versus nearest capable one,<br/>extra minutes and what is missing"]
+```
+
+### 8. Traffic calibration
+
+```mermaid
+flowchart LR
+    T["Observed trips<br/>source, destination, observed minutes"] --> F{"At least 5 usable trips?"}
+    F -->|"no"| X["Refuse: no measured scenario<br/>nothing is invented"]
+    F -->|"yes"| SN["Snap endpoints to road nodes"]
+    SN --> RT["Route each trip on the model graph<br/>at normal speeds"]
+    RT --> RAT["Ratio = observed time / modelled time"]
+    RAT --> MED["Median ratio, plus p25 and p75"]
+    MED --> JSON[("traffic.json<br/>multiplier 3.189<br/>p25 2.327, p75 4.144<br/>898 of 1,205 trips used")]
+    JSON --> SC["API adds a Measured scenario<br/>next to free flow, normal and peak"]
+    SC --> LBL["Dashboards label it a pessimistic bound<br/>because buses stop and dwell"]
+```
+
+### 9. Precomputed store and memory strategy
+
+On a 512 MB host the default views would not fit if computed live, so they are computed once offline, committed, and served from disk:
+
+```mermaid
+flowchart TB
+    subgraph OFFLINE["Offline, on a developer machine"]
+        CHG["Change to src, config, snapshot,<br/>capability CSV, population or calibration"] --> RUN["python -m scripts.precompute_responses<br/>about 12 minutes"]
+        RUN --> FP["Write answers plus fingerprint<br/>to data/precomputed"]
+        FP --> TEST["pytest fails until the store matches the code"]
+    end
+
+    subgraph ONLINE["Online, 512 MB instance"]
+        REQ["Request"] --> CHECK{"Stored key exists<br/>and fingerprint matches current code and data?"}
+        CHECK -->|"yes"| DISK["Read bytes from disk<br/>answer in milliseconds, header X-Precomputed 1"]
+        CHECK -->|"stale or missing"| LIVE["Compute on demand, one at a time"]
+        LIVE --> CAP["Low-memory mode caps result caches<br/>warm only each page's default view"]
+    end
+
+    FP -.->|"committed and deployed"| CHECK
+```
+
+| Measure | Effect |
+|---|---|
+| Compact CSR graph | Road graph memory drops from about 430 MB to 115 MB, identical results |
+| Low-memory mode | Caps caches; idles near 320 MB and peaks near 390 MB |
+| Committed precomputed store | Default views answered from disk at about 290 MB |
+| Stale-store switch-off | A mismatched fingerprint disables the store instead of serving wrong numbers |
+
+### 10. React app data flow
+
+```mermaid
+flowchart LR
+    subgraph BROWSER["Browser"]
+        URL["URL hash<br/>t, d, b, e, v, k, m, s, c"] <--> CTRL["Controls<br/>lib/controls.tsx"]
+        URL --> HOOK["useAsync hook<br/>lib/api.ts"]
+        HOOK -->|"fetch"| NET["/api/v1/*"]
+        HOOK --> COUNT["Global in-flight counter"]
+        COUNT --> BUSY["useBusy"]
+        BUSY --> IND["Loading signal<br/>top bar, Updating results pill,<br/>dimmed content after 180 ms"]
+        HOOK --> PAGES["Pages<br/>Overview, Siting, Wards, Hospitals,<br/>Capability, Algorithms, Report, Assumptions"]
+        PAGES --> VIZ["CoverageMap (Leaflet)<br/>Charts, tables, cards"]
+    end
+    NET --> SVC2["FastAPI CityService"]
+    URL -.->|"Copy link to this view"| SHARE["Shareable link<br/>restores the exact state"]
+```
+
+### 11. Module dependencies
+
+```mermaid
+flowchart TB
+    subgraph FE["Front ends"]
+        WEBAPP["web-app<br/>React + TypeScript"]
+        STREAM["dashboard/streamlit_app.py"]
+    end
+    subgraph SERVICE["Service"]
+        APP["src/api/app.py<br/>CityService + endpoints"]
+        PCM["src/api/precomputed.py"]
+    end
+    subgraph DATAL["Data layer"]
+        LOADER["city_loader.py"]
+        SNAPM["snapshot.py"]
+        WARDS["wards.py"]
+        CAPM["capability.py"]
+        CALM["calibration.py"]
+    end
+    subgraph ALGO["Algorithms"]
+        GRAPH["graph.py<br/>dict + CSR"]
+        HEAP["min_heap.py"]
+        SP["shortest_path.py<br/>Dijkstra, A*"]
+        LM["landmarks.py<br/>ALT"]
+        MSRC["multi_source.py"]
+        AN["analytics.py"]
+        PLC["station_placement.py"]
+    end
+    CFG["src/config.py<br/>config/default.toml"]
+
+    WEBAPP -->|"HTTP"| APP
+    STREAM -->|"in process"| APP
+    APP --> PCM
+    APP --> LOADER
+    APP --> CAPM
+    APP --> CALM
+    APP --> PLC
+    APP --> AN
+    APP --> SP
+    APP --> MSRC
+    APP --> CFG
+    PCM --> CFG
+    LOADER --> WARDS
+    LOADER --> GRAPH
+    LOADER --> CFG
+    WARDS --> GRAPH
+    SNAPM --> GRAPH
+    CALM --> GRAPH
+    CALM --> SP
+    AN --> MSRC
+    AN --> LOADER
+    PLC --> GRAPH
+    PLC --> HEAP
+    PLC --> MSRC
+    LM --> GRAPH
+    LM --> MSRC
+    SP --> GRAPH
+    SP --> HEAP
+    MSRC --> GRAPH
+    MSRC --> HEAP
+```
+
+### 12. CI and release flow
+
+```mermaid
+flowchart LR
+    PUSH["git push to main<br/>or pull request"] --> PY
+    subgraph CIJ["GitHub Actions"]
+        direction LR
+        PY["Job python<br/>pip install, pytest 61 tests"] --> WB["Job web<br/>npm ci, build React"]
+        WB --> PW["Install Chromium,<br/>Playwright 15 tests<br/>against the real API"]
+    end
+    PW -->|"green"| OK["Mergeable and deployable"]
+    OK --> PRECHK{"Code, config or data changed?"}
+    PRECHK -->|"yes"| REGEN["Regenerate precomputed store<br/>and commit"]
+    PRECHK -->|"no"| DEPLOY
+    REGEN --> DEPLOY["Render Manual Deploy<br/>Deploy latest commit"]
+    DEPLOY --> VERIFY["Check live bundle hash<br/>and /health"]
+    OK --> STRB["Streamlit redeploys from main<br/>reboot app after src changes"]
 ```
 
 ### Two modes, kept separate
