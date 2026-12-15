@@ -18,7 +18,7 @@
 
 *A geospatial routing and facility-location system on a 274,000-node road graph: where an ambulance cannot reach people inside the golden window, which hospital can actually treat each emergency, and where the next ambulance stations should go. Every shortest-path routine is written from scratch, every plan carries a proof of how close to optimal it is, and every page says plainly what the model does not know.*
 
-**[React dashboard and API](https://goldenhour-api-o4lb.onrender.com/app/)** · **[Streamlit dashboard](https://goldenhour-bengaluru.streamlit.app/)** · **[Case study](docs/case_study.md)** · **[Architecture](docs/architecture.md)**
+**[React dashboard and API](https://goldenhour-api-o4lb.onrender.com/app/)** · **[Streamlit dashboard](https://goldenhour-bengaluru.streamlit.app/)** · **[Demo videos](#demo-videos)** · **[Case study](docs/case_study.md)** · **[Architecture](docs/architecture.md)**
 
 <img src="docs/images/overview.png" alt="GoldenHour React dashboard overview: coverage map with frosted stat cards" width="100%"/>
 
@@ -32,6 +32,7 @@
   - [What this project demonstrates](#what-this-project-demonstrates)
 - [Overview](#overview)
 - [Live demos](#live-demos)
+- [Demo videos](#demo-videos)
 - [Dashboard tour](#dashboard-tour)
 - [Key results](#key-results)
   - [How far to trust these numbers](#how-far-to-trust-these-numbers)
@@ -117,6 +118,22 @@ Both run the committed snapshot, so what you see is what a fresh clone produces.
 - The Render instance has 512 MB and a fraction of a CPU. The default views are precomputed and committed (see [Performance](#performance-and-the-precomputed-store)), so a cold start answers them from disk in milliseconds. Other combinations are computed on demand, one at a time, and the first one can take one to two minutes.
 - An external cron job on cron-job.org pings `/health` every 10 minutes so Render does not sleep, and pings the Streamlit app every 3 hours. Streamlit Cloud may still hibernate an app nobody opens in a browser.
 - Hospital-capability results are a range until the remaining hospitals are verified (see [capability](#which-hospital-can-treat-which-emergency)).
+
+---
+
+## Demo videos
+
+**React dashboard** (48 s): coverage reach and access, station siting with the optimality certificate, wards, hospital catchments, the capability page across emergency types and evidence levels, the algorithms page, free-flow and measured traffic scenarios, then dark mode.
+
+<div align="center">
+<img src="docs/images/demo-react.gif" alt="React dashboard demo: overview, station siting, wards, hospitals, capability, algorithms, traffic scenarios and dark mode" width="100%"/>
+</div>
+
+**Streamlit dashboard** (55 s): the same engine in a sidebar-driven layout: overview, coverage map, siting, wards and equity, hospitals, emergency capability, algorithms, traffic scenarios and assumptions.
+
+<div align="center">
+<img src="docs/images/demo-streamlit.gif" alt="Streamlit dashboard demo: overview, coverage map, siting, wards, hospitals, capability, algorithms, scenarios and assumptions" width="100%"/>
+</div>
 
 ---
 
@@ -616,7 +633,7 @@ ambulance-golden-hour/
     ├── sensitivity.md
     ├── robustness.md
     ├── demo_script.md
-    └── images/                       # Dashboard screenshots used in this README
+    └── images/                       # Screenshots and demo GIFs used in this README
 ```
 
 ---
