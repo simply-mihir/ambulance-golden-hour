@@ -1,5 +1,5 @@
 import { animate, motion, useMotionValue, useSpring, useTransform } from "framer-motion";
-import { memo, useEffect, useId, useRef, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { memo, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { WarningCircle, MapPinSimpleArea } from "@phosphor-icons/react";
 
 const spring = { type: "spring", stiffness: 100, damping: 20 } as const;
@@ -139,4 +139,38 @@ export const LiveDot = memo(function LiveDot({ color = "bg-ok" }: { color?: stri
 export function Delta({ value, unit = "pp" }: { value: number; unit?: string }) {
   if (Math.abs(value) < 0.05) return null;
   return <span className={`num text-[11px] font-medium ${value > 0 ? "text-ok" : "text-accent"}`}>{value > 0 ? "+" : ""}{value.toFixed(1)}{unit}</span>;
+}
+
+/** Slow drifting colour behind the frame, so the page never reads as a flat black slab. Pure CSS, transform only. */
+export function Backdrop() {
+  return (
+    <div className="backdrop no-print" aria-hidden>
+      <span className="blob blob-a" />
+      <span className="blob blob-b" />
+      <span className="blob blob-c" />
+    </div>
+  );
+}
+
+/** One signal for every page: a top bar plus a status pill, shown only if a request takes longer than a blink. */
+export function LoadingIndicator({ busy }: { busy: boolean }) {
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    if (!busy) { setShow(false); return; }
+    const t = setTimeout(() => setShow(true), 180);
+    return () => clearTimeout(t);
+  }, [busy]);
+  useEffect(() => {
+    document.documentElement.toggleAttribute("data-loading", show);
+    return () => document.documentElement.removeAttribute("data-loading");
+  }, [show]);
+  return (
+    <>
+      <div className={`load-bar no-print ${show ? "is-on" : ""}`} aria-hidden><span /></div>
+      <div role="status" aria-live="polite" className={`load-pill no-print ${show ? "is-on" : ""}`}>
+        <span className="load-dots" aria-hidden><i /><i /><i /></span>
+        <span>{show ? "Updating results" : ""}</span>
+      </div>
+    </>
+  );
 }

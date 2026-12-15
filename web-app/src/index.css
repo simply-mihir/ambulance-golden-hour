@@ -110,3 +110,35 @@ input[type="range"].gh-range { accent-color: var(--color-accent); }
   .report-sheet * { color: inherit; }
   @page { margin: 14mm; }
 }
+
+/* Animated backdrop: three soft colour fields drifting slowly behind the frame (transform and opacity only). */
+.backdrop { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.backdrop .blob { position: absolute; border-radius: 9999px; filter: blur(90px); will-change: transform; }
+.blob-a { width: 52vw; height: 52vw; left: -12vw; top: -14vw; background: rgba(224, 71, 79, 0.34); animation: drift-a 34s ease-in-out infinite alternate; }
+.blob-b { width: 46vw; height: 46vw; right: -10vw; bottom: -16vw; background: rgba(168, 52, 44, 0.38); animation: drift-b 41s ease-in-out infinite alternate; }
+.blob-c { width: 34vw; height: 34vw; left: 38vw; top: 30vh; background: rgba(212, 162, 76, 0.16); animation: drift-c 47s ease-in-out infinite alternate; }
+@keyframes drift-a { to { transform: translate3d(14vw, 10vh, 0) scale(1.18); } }
+@keyframes drift-b { to { transform: translate3d(-16vw, -12vh, 0) scale(1.12); } }
+@keyframes drift-c { to { transform: translate3d(-18vw, 14vh, 0) scale(0.86); } }
+
+/* Loading signal: top bar, status pill, and a gentle dim of the content that is being replaced. */
+.load-bar { position: fixed; left: 0; right: 0; top: 0; height: 3px; z-index: 60; overflow: hidden; opacity: 0; transition: opacity 0.25s; pointer-events: none; }
+.load-bar.is-on { opacity: 1; }
+.load-bar span { position: absolute; inset: 0; width: 40%; background: linear-gradient(90deg, transparent, var(--color-accent), #f2a2a6, transparent); animation: load-slide 1.1s var(--ease-out-expo) infinite; }
+@keyframes load-slide { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
+.load-pill { position: fixed; top: 14px; left: 50%; z-index: 60; display: inline-flex; align-items: center; gap: 0.6rem; padding: 0.45rem 0.95rem; border-radius: 9999px;
+  background: rgba(29, 27, 27, 0.92); color: #f3f2f1; font-size: 0.8rem; font-weight: 500; border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 14px 30px -14px rgba(21, 8, 8, 0.7); transform: translate(-50%, -140%); opacity: 0; transition: transform 0.4s var(--ease-out-expo), opacity 0.3s; pointer-events: none; }
+.load-pill.is-on { transform: translate(-50%, 0); opacity: 1; }
+.load-dots { display: inline-flex; gap: 3px; }
+.load-dots i { width: 6px; height: 6px; border-radius: 9999px; background: var(--color-accent); animation: load-dot 1s ease-in-out infinite; }
+.load-dots i:nth-child(2) { animation-delay: 0.15s; }
+.load-dots i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes load-dot { 0%, 100% { transform: scale(0.6); opacity: 0.45; } 50% { transform: scale(1); opacity: 1; } }
+.busy-dim { transition: opacity 0.35s var(--ease-out-expo), filter 0.35s var(--ease-out-expo); }
+html[data-loading] .busy-dim { opacity: 0.62; filter: saturate(0.7); }
+@media (prefers-reduced-motion: reduce) {
+  .backdrop .blob, .load-bar span, .load-dots i { animation: none; }
+  .busy-dim, .load-pill { transition: none; }
+}
+@media print { .backdrop, .load-bar, .load-pill { display: none !important; } }

@@ -4,8 +4,8 @@ import {
   Bell, Cpu, FirstAidKit, Gauge, Info, MapPinArea, SquaresFour, Users, Lightning, Equals, Car, FileText, Stethoscope, LinkSimple, Moon, Sun, Check,
 } from "@phosphor-icons/react";
 import { useControls, type Page } from "../lib/controls";
-import type { Scenario } from "../lib/api";
-import { LiveDot, spring } from "./ui";
+import { useBusy, type Scenario } from "../lib/api";
+import { Backdrop, LiveDot, LoadingIndicator, spring } from "./ui";
 import { int } from "../lib/format";
 
 const PAGES: { id: Page; label: string; Icon: typeof Gauge }[] = [
@@ -76,9 +76,12 @@ function Notifications() {
 export function Shell({ children }: { children: ReactNode }) {
   const { page, setPage: go, q, set, meta, setFocus, theme, setTheme } = useControls();
   const [copied, setCopied] = useState(false);
+  const busy = useBusy();
   const setPage = (p: Page) => { setFocus(null); go(p); };
   return (
-    <div className="mx-auto w-full max-w-[1400px] px-3 pb-10 pt-5 sm:px-6">
+    <div className="relative mx-auto w-full max-w-[2400px] px-3 pb-10 pt-5 sm:px-6 xl:px-10">
+      <Backdrop />
+      <LoadingIndicator busy={busy} />
       <div className="no-print mb-5 flex items-center justify-between px-1 text-white">
         <div className="flex items-center gap-3">
           <Logo className="size-9 text-accent" />
@@ -90,7 +93,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
       </div>
 
-      <div className="frame relative rounded-[2rem] p-3 shadow-[0_40px_80px_-30px_rgba(0,0,0,0.7)] sm:p-5">
+      <div className="frame relative min-h-[calc(100dvh-8rem)] rounded-[2rem] p-3 shadow-[0_40px_80px_-30px_rgba(21,8,8,0.75)] sm:p-5">
         <header className="no-print flex flex-wrap items-center gap-3 lg:flex-nowrap">
           <Logo className="hidden size-9 text-ink [--logo-fg:var(--frame-from)] sm:block" />
           <nav className="order-3 flex w-full gap-1 overflow-x-auto pb-1 lg:order-none lg:w-auto lg:pb-0" aria-label="Sections">
@@ -139,7 +142,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <p role="note" className="no-print mb-3 border-l-2 border-accent/60 pl-3 text-xs leading-relaxed text-ink/70">
               Call the hospital before you travel. Services and opening hours are graded from public sources, the hospital list may be incomplete, and no bed or specialist availability is known.
             </p>
-            <motion.div key={page} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}>
+            <motion.div key={page} className="busy-dim" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}>
               {children}
             </motion.div>
           </main>

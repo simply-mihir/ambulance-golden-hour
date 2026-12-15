@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 export type Mode = "ambulance_reach" | "hospital_access";
 export type Scenario = "free_flow" | "normal" | "peak" | "measured";
@@ -149,6 +149,17 @@ export const post = <T,>(path: string, body: unknown): Promise<T> =>
 
 export interface Async<T> { data: T | null; error: string | null; loading: boolean }
 
+/** Count of requests in flight, so the shell can show one clear "updating" signal for every page. */
+let inFlight = 0;
+const busyListeners = new Set<() => void>();
+const bump = (d: number) => { inFlight = Math.max(0, inFlight + d); busyListeners.forEach((l) => l()); };
+export function useBusy(): boolean {
+  return useSyncExternalStore(
+    (l) => { busyListeners.add(l); return () => { busyListeners.delete(l); }; },
+    () => inFlight > 0,
+  );
+}
+
 /** Keeps the previous result on screen while the next one loads, so layouts never collapse. */
 export function useAsync<T>(load: () => Promise<T>, deps: unknown[], refreshKey = 0): Async<T> {
   const [state, setState] = useState<Async<T>>({ data: null, error: null, loading: true });
@@ -156,11 +167,14 @@ export function useAsync<T>(load: () => Promise<T>, deps: unknown[], refreshKey 
   loadRef.current = load;
   useEffect(() => {
     let live = true;
+    let counted = true;
+    const done = () => { if (counted) { counted = false; bump(-1); } };
+    bump(1);
     setState((s) => ({ ...s, loading: true, error: null }));
     loadRef.current()
-      .then((data) => live && setState({ data, error: null, loading: false }))
-      .catch((e: Error) => live && setState((s) => ({ ...s, error: e.message, loading: false })));
-    return () => { live = false; };
+      .then((data) => { done(); if (live) setState({ data, error: null, loading: false }); })
+      .catch((e: Error) => { done(); if (live) setState((s) => ({ ...s, error: e.message, loading: false })); });
+    return () => { live = false; done(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, refreshKey]);
   return state;
