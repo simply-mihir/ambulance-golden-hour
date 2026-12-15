@@ -227,8 +227,8 @@ Peak-traffic scenario (assumed `1.35x` multiplier), 10 minute target, ambulance-
 | 0.85 | free flow | 94.51% | 94.80% | 97.37% |
 | 1.0 | normal | 91.76% | 92.12% | 95.28% |
 | 1.35 | peak | 83.05% | 84.00% | 89.69% |
-| 1.75 |  | 75.16% | 75.47% | 82.41% |
-| 2.0 |  | 70.55% | 71.04% | 78.33% |
+| 1.75 | stress test | 75.16% | 75.47% | 82.41% |
+| 2.0 | stress test | 70.55% | 71.04% | 78.33% |
 
 **Does the boundary matter?** (from [docs/robustness.md](docs/robustness.md), peak, 3 stations)
 
