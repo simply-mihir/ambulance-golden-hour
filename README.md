@@ -267,56 +267,58 @@ One FastAPI `CityService` loads the road graph, hospitals, population and wards 
 ### 1. System overview
 
 ```mermaid
-flowchart LR
-    subgraph DATA["Data (committed snapshot, no downloads)"]
-        OSM[("OpenStreetMap<br/>roads, hospitals, wards")]
-        WP[("WorldPop 100 m<br/>population")]
-        CAP[("Capability CSVs<br/>curated + OSM tags")]
-        EXTRA[("Extra hospitals<br/>missing from OSM")]
-        CAL[("Traffic calibration<br/>CNI-22 bus GPS")]
-    end
+flowchart TB
+    OSM[("OpenStreetMap<br/>roads, hospitals, wards")]
+    WP[("WorldPop 100 m<br/>population")]
+    EXTRA[("Extra hospitals<br/>missing from OSM")]
+    CAP[("Capability CSVs<br/>curated + OSM tags")]
+    CAL[("Traffic calibration<br/>CNI-22 bus GPS")]
+    PRE[("Precomputed store<br/>data/precomputed")]
+
     OSM --> L["Loader + snapshot<br/>src/data"]
     WP --> L
     EXTRA --> L
     CAP --> L
     L --> G["Compact CSR road graph<br/>274k nodes, 677k edges"]
     G --> MS["Multi-source Dijkstra<br/>reach and access"]
-    MS --> COV["Coverage by target,<br/>scenario, delay, busy share"]
-    COV --> OPT["Siting: CELF greedy + 1-swap<br/>+ certified upper bound"]
+    MS --> COV["Coverage by target, scenario,<br/>delay and busy share"]
     CAL --> COV
+    COV --> OPT["Siting: CELF greedy + 1-swap<br/>+ certified upper bound"]
     COV --> SVC["CityService<br/>src/api/app.py"]
     OPT --> SVC
-    PRE[("Precomputed store<br/>data/precomputed")] --> SVC
+    PRE --> SVC
     SVC -->|"/api/v1/*"| REACT["React dashboard<br/>/app/"]
-    SVC --> ST["Streamlit dashboard"]
+    SVC -->|"in process"| ST["Streamlit dashboard"]
 ```
 
 ### 2. Deployment topology
 
 ```mermaid
 flowchart TB
-    DEV["Developer<br/>git push"] --> GH[("GitHub<br/>simply-mihir/ambulance-golden-hour")]
-    GH -->|"every push"| CI["GitHub Actions<br/>pytest, build, Playwright"]
-    GH -->|"Manual Deploy<br/>Deploy latest commit"| RENDER
-    GH -->|"auto-redeploy on push"| STC
+    BROWSER["Reviewer browser"]
+    CRON["cron-job.org"]
 
     subgraph RENDER["Render free plan, Docker, 512 MB"]
-        direction TB
         API["FastAPI + CityService<br/>GOLDENHOUR_LOW_MEMORY=1"]
         STATIC["React bundle<br/>web-app/dist at /app/"]
         STORE[("data/precomputed<br/>254 answers")]
-        API --- STATIC
-        API --- STORE
     end
 
     subgraph STC["Streamlit Community Cloud"]
         STAPP["Streamlit app<br/>CityService in process"]
     end
 
-    CRON["cron-job.org"] -->|"GET /health every 10 min"| API
+    BROWSER -->|"/app/ and /api/v1/*"| API
+    BROWSER --> STAPP
+    CRON -->|"GET /health every 10 min"| API
     CRON -->|"GET every 3 h"| STAPP
-    USER1["Reviewer browser"] -->|"/app/ and /api/v1/*"| API
-    USER2["Reviewer browser"] --> STAPP
+    API --- STATIC
+    API --- STORE
+
+    DEV["Developer git push"] --> GH[("GitHub repository")]
+    GH -->|"every push"| CI["GitHub Actions<br/>pytest, build, Playwright"]
+    GH -->|"Manual Deploy"| API
+    GH -->|"auto-redeploy"| STAPP
 ```
 
 ### 3. Request lifecycle

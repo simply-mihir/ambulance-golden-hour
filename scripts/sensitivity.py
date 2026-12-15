@@ -51,7 +51,7 @@ def main() -> None:
         )
         after = plan.stations[-1].coverage_pct_after if plan.stations else plan.baseline_coverage_pct
         lines.append(
-            f"| {m} | {named.get(m, '')} | {access['population_covered_pct']:.2f}% | "
+            f"| {m} | {named.get(m) or ('between normal and peak' if m < cfg['traffic_scenarios']['peak'] else 'stress test')} | {access['population_covered_pct']:.2f}% | "
             f"{reach['population_covered_pct']:.2f}% | {after:.2f}% | "
             f"{access['weighted_mean_time_min']} | {access['weighted_p90_time_min']} |"
         )
