@@ -1,173 +1,165 @@
-# GoldenHour AI — Ambulance Coverage & Station Placement
+<div align="center">
 
-An interactive geospatial routing and facility-location system that identifies **emergency road-access gaps** across Bengaluru's road network (a 25 km study area) and recommends optimal locations for **$k$ new ambulance stations** using custom graph algorithms.
+# GoldenHour AI
 
-## Live demo
+### Ambulance golden-hour coverage planning, capability-aware hospital access and certified station siting for Bengaluru
 
-| Dashboard | Link | Hosted on |
+[![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-REST%20service-009688?logo=fastapi&logoColor=white)](src/api/app.py)
+[![React](https://img.shields.io/badge/React-Vite%20%2B%20TypeScript-61DAFB?logo=react&logoColor=black)](web-app/)
+[![Streamlit](https://img.shields.io/badge/Streamlit-dashboard-FF4B4B?logo=streamlit&logoColor=white)](dashboard/streamlit_app.py)
+[![Pytest](https://img.shields.io/badge/pytest-61%20passing-0A9EDC?logo=pytest&logoColor=white)](tests/)
+[![Playwright](https://img.shields.io/badge/Playwright-15%20browser%20tests-2EAD33?logo=playwright&logoColor=white)](web-app/e2e/smoke.spec.ts)
+[![CI](https://github.com/simply-mihir/ambulance-golden-hour/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/simply-mihir/ambulance-golden-hour/actions/workflows/ci.yml)
+[![Docker](https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white)](Dockerfile)
+[![Render](https://img.shields.io/badge/Live_API_%2B_React-Render-46E3B7?logo=render&logoColor=black)](https://goldenhour-api-o4lb.onrender.com/app/)
+[![Streamlit demo](https://img.shields.io/badge/Live_Demo-Streamlit-FF4B4B?logo=streamlit&logoColor=white)](https://goldenhour-bengaluru.streamlit.app/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+*A geospatial routing and facility-location system on a 274,000-node road graph: where an ambulance cannot reach people inside the golden window, which hospital can actually treat each emergency, and where the next ambulance stations should go. Every shortest-path routine is written from scratch, every plan carries a proof of how close to optimal it is, and every page says plainly what the model does not know.*
+
+**[React dashboard and API](https://goldenhour-api-o4lb.onrender.com/app/)** · **[Streamlit dashboard](https://goldenhour-bengaluru.streamlit.app/)** · **[Case study](docs/case_study.md)** · **[Architecture](docs/architecture.md)**
+
+<img src="docs/images/overview.png" alt="GoldenHour React dashboard overview: coverage map with frosted stat cards" width="100%"/>
+
+</div>
+
+---
+
+## Contents
+
+- [At a glance](#at-a-glance)
+  - [What this project demonstrates](#what-this-project-demonstrates)
+- [Overview](#overview)
+- [Live demos](#live-demos)
+- [Dashboard tour](#dashboard-tour)
+- [Key results](#key-results)
+  - [How far to trust these numbers](#how-far-to-trust-these-numbers)
+- [Architecture](#architecture)
+- [Core algorithms](#core-algorithms)
+- [Station siting method](#station-siting-method)
+- [Which hospital can treat which emergency](#which-hospital-can-treat-which-emergency)
+- [Traffic scenarios and calibration](#traffic-scenarios-and-calibration)
+- [Data](#data)
+- [Tech stack](#tech-stack)
+- [Quickstart and commands](#quickstart-and-commands)
+- [API reference](#api-reference)
+- [Configuration](#configuration)
+- [Performance and the precomputed store](#performance-and-the-precomputed-store)
+- [Testing and CI](#testing-and-ci)
+- [Deployment](#deployment)
+- [Limitations and how they are handled](#limitations-and-how-they-are-handled)
+- [Repository structure](#repository-structure)
+- [Documentation index](#documentation-index)
+- [License](#license)
+
+---
+
+## At a glance
+
+| | |
+|---|---|
+| **Problem** | Survival after trauma or cardiac arrest depends on how fast care arrives. Which of Bengaluru's 13.4 million people cannot be reached inside a 10 minute target, which hospital can really treat their emergency, and where should new ambulance bases go? |
+| **Result** | At peak traffic `84.0%` of people are inside 10 minutes of an ambulance base today (`93.9%` in the core). Three new stations raise that to `89.7%` (`97.8%` core), about `765,000` more people, and cut the slowest-10% travel time from `12.5` to `10.2` minutes |
+| **Optimality** | Every siting plan reports a proven lower bound: the three-station plan is at least `80%` of the best possible coverage over the 250 candidate sites |
+| **Capability** | Eight emergency types, 13 hospital capabilities, four evidence levels. Counting only confirmed hospitals, `45%` to `63%` of people are within 10 minutes of a hospital that can treat each core emergency, against about `78%` if every large hospital is assumed capable |
+| **Algorithms** | Indexed binary min-heap, Dijkstra, A\* with ALT landmarks, multi-source Dijkstra, CELF greedy with 1-swap refinement, all written from scratch. A\* expands about `7.5x` fewer nodes than Dijkstra with `0` cost mismatches against NetworkX |
+| **Front ends** | A React dashboard (Vite, TypeScript, Tailwind v4, Framer Motion, Leaflet) and a Streamlit dashboard, both over one `CityService` so every figure matches |
+| **Honesty** | A measured-traffic scenario from public bus GPS data, evidence-graded capability, 63 of 96 hospitals flagged as unverified, and a standing "Call the hospital before you travel" notice on every page |
+| **Quality** | 76 automated tests (61 `pytest`, 15 Playwright browser tests), CI on every push, a precomputed store that a test keeps in step with the code |
+| **Delivery** | Docker, Render blueprint, Streamlit Cloud, cron keep-alives, a 512 MB low-memory mode |
+
+### What this project demonstrates
+
+| Area | Evidence in this repo |
+|---|---|
+| Algorithms and data structures | Array-backed indexed heap with `decrease_key`, Dijkstra, A\* with admissible ALT heuristic, multi-source search, lazy greedy submodular maximisation, a certified upper bound |
+| Geospatial analysis | OpenStreetMap road graph, WorldPop 100 m population grid, ward polygons, population-weighted coverage and equity metrics |
+| Operations research | Maximum-coverage facility location with an optimality certificate, an equity-weighted objective, a busy-ambulance (next-nearest base) model and Erlang-B |
+| Honest modelling | Sensitivity and robustness studies, evidence ladder for hospital capability, calibrated traffic labelled as a pessimistic bound, edge-effect analysis |
+| Software engineering | One `CityService`, a typed API, a compact CSR graph, a stale-checking precomputed store, unit, acceptance and browser tests |
+| Product and UX | Shareable links to any exact view, before and after maps, dark mode, keyboard-operable charts, printable one-page report, loading signals, animated full-width layout |
+| DevOps | Docker, Render on a 512 MB free instance, Streamlit Cloud, external cron keep-alives, CI that builds and browser-tests the real app |
+
+---
+
+## Overview
+
+GoldenHour AI answers three planning questions for an emergency medical service, for any city whose roads, hospitals and population can be loaded:
+
+1. **Who is out of reach?** For a chosen travel-time target (5, 10, 15, 20 or 30 minutes), traffic scenario and dispatch delay, what share of people can be reached, and which wards are worst served?
+2. **Which hospital can treat this?** For eight emergency types, which hospitals qualify, how far are people from one, and how much of the answer depends on weak evidence?
+3. **Where should new stations go?** For `k` new ambulance bases (up to 8), which road nodes add the most newly covered people, how much better could any plan possibly be, and what changes if poorly covered wards count more?
+
+Key engineering and data-science pillars:
+
+- **From-scratch graph algorithms.** The shortest-path stack (heap, Dijkstra, A\*, multi-source search) uses no `heapq` and no routing library. NetworkX is used only as an independent check in the tests and the benchmark.
+- **Certified siting.** Coverage is monotone and submodular, so lazy greedy is within `1 - 1/e` of optimal; a 1-swap local search removes greedy's classic traps; and a conservative upper bound turns every plan into "at least X% of the best possible".
+- **Capability-aware access.** The nearest hospital is not always the right one. A hospital's services are graded by evidence, the answer is shown at every evidence level, and a click-to-check tool compares the nearest hospital with the nearest one that can treat.
+- **Calibrated, not invented, traffic.** Traffic scenarios are explicit multipliers, and a measured scenario is calibrated from 898 observed bus trips (a pessimistic bound, labelled as such).
+- **Honest delivery.** The headline numbers come with a core-area figure, ranges across 25 scenarios, and a notice on every page that services and hours must be confirmed by phone.
+
+> **Model in one line:** a person is covered if `travel time x congestion multiplier + dispatch delay <= target`, where travel time comes from a multi-source Dijkstra over the road graph.
+
+The study area is a 25 km radius around central Bengaluru: 274,317 road nodes, 676,760 directed edges, 13,427,522 represented people and 96 emergency-capable hospitals.
+
+---
+
+## Live demos
+
+| Interface | Link | Notes |
 |---|---|---|
-| React dashboard and API | https://goldenhour-api-o4lb.onrender.com/app/ | Render, free plan |
-| Streamlit dashboard | https://goldenhour-bengaluru.streamlit.app | Streamlit Community Cloud |
+| React dashboard and API | [goldenhour-api-o4lb.onrender.com/app](https://goldenhour-api-o4lb.onrender.com/app/) | Render free plan, 512 MB. The API docs are at [`/docs`](https://goldenhour-api-o4lb.onrender.com/docs) |
+| Streamlit dashboard | [goldenhour-bengaluru.streamlit.app](https://goldenhour-bengaluru.streamlit.app/) | Streamlit Community Cloud; hibernates after about 12 idle hours, one click wakes it |
 
 Both run the committed snapshot, so what you see is what a fresh clone produces. Free hosting has limits worth knowing:
 
-- The Render instance has 512 MB and a fraction of a CPU. Computing the default views there used to exceed the memory
-  limit (Render restarted the instance every 10 to 20 minutes and wiped its caches). Those views are now precomputed
-  and committed in `data/precomputed/` (every travel-time target and traffic scenario, 0 or 3 new stations, all
-  capability views), so a cold start answers them from disk in milliseconds at about 290 MB. Other combinations are
-  computed on demand, one at a time. After changing code, configuration or data, run
-  `python -m scripts.precompute_responses` (about 12 minutes) and commit the result; a test fails until you do, and
-  stale files switch themselves off rather than serve wrong numbers. An external cron job (cron-job.org) pings `/health` every 10 minutes so it does not sleep.
-  The Streamlit app is pinged every 3 hours the same way; Streamlit
-  Cloud may still hibernate an app that nobody opens in a browser, and one click on its wake button restores it. A setting combination nobody has opened yet is computed on demand, which can take one to
-  two minutes the first time and is instant after that.
-- Streamlit Community Cloud hibernates an app after about 12 idle hours; click the wake button on the page.
-- The hospital-capability results are a range until the remaining hospitals are verified (see
-  [Which hospital can treat which emergency](#which-hospital-can-treat-which-emergency)).
+- The Render instance has 512 MB and a fraction of a CPU. The default views are precomputed and committed (see [Performance](#performance-and-the-precomputed-store)), so a cold start answers them from disk in milliseconds. Other combinations are computed on demand, one at a time, and the first one can take one to two minutes.
+- An external cron job on cron-job.org pings `/health` every 10 minutes so Render does not sleep, and pings the Streamlit app every 3 hours. Streamlit Cloud may still hibernate an app nobody opens in a browser.
+- Hospital-capability results are a range until the remaining hospitals are verified (see [capability](#which-hospital-can-treat-which-emergency)).
 
-## Core Algorithms (Implemented from Scratch, Zero `heapq`)
-- **Indexed Binary Min-Heap** ([src/algorithms/min_heap.py](src/algorithms/min_heap.py)) — array-backed indexed heap with O(log n) `push`, `pop_min`, and `decrease_key`.
-- **Dijkstra's Algorithm & A\*** ([src/algorithms/shortest_path.py](src/algorithms/shortest_path.py)) — point-to-point shortest-time routing with an admissible Haversine travel-time heuristic, edge-length tracking, and node/edge instrumentation.
-- **Multi-Source Dijkstra** ([src/algorithms/multi_source.py](src/algorithms/multi_source.py)) — simultaneous wave expansion from all existing hospitals/stations to compute city-wide response times and catchments.
-- **Population-Weighted Analytics** ([src/algorithms/analytics.py](src/algorithms/analytics.py)) — population-weighted mean, median, p90, 4-tier travel-time bands (`0-10`, `10-20`, `20-30`, `30+`), ward rankings, and hospital catchments.
-- **Station siting** ([src/algorithms/station_placement.py](src/algorithms/station_placement.py)) — lazy-greedy (CELF) maximum coverage, then a 1-swap local search that escapes greedy's classic traps, and a **certified upper bound** on the best possible coverage over the same candidates (so every plan reports "at least X% of optimal"). An optional **equity-weighted** objective up-weights people in poorly covered wards. Gains are always reported in real people.
-- **Compact road graph** ([src/algorithms/graph.py](src/algorithms/graph.py)) — the 677k-edge network is stored in flat arrays (CSR) with the same interface and edge order as the dict graph, cutting its memory from about 430 MB to 115 MB with identical results (a test compares the two edge for edge).
-- **Offline Benchmark Suite** ([scripts/benchmark_algorithms.py](scripts/benchmark_algorithms.py)) — compares custom Dijkstra, custom A*, and NetworkX reference shortest paths across random OD queries.
+---
 
-## Dashboard pages (`http://127.0.0.1:8000/app/`)
-1. **Overview**: headline coverage, response-time map, coverage bands and the impact of adding stations.
-2. **Station siting**: choose how many stations to add (and the siting objective), see marginal gains, the optimality certificate and a before / after map.
-3. **Wards**: coverage by ward, sortable, with CSV export.
-4. **Hospitals**: catchment map and comparison table (with the capacity caveat).
-5. **Capability**: which hospitals can treat each of eight emergency types, how far people are from one, and a click-to-check patient location.
-6. **Algorithms**: Dijkstra vs A* latency and explored nodes, benchmark status and a live route finder.
-7. **Report**: a one-page summary that prints or saves as a PDF.
-8. **Assumptions**: the stated limits and data sources.
+## Dashboard tour
 
-## Two front ends, one engine
+Both dashboards share the same engine and the same pages. The React dashboard lives at `/app/` (the API redirects `/` there) and is the main one.
 
-- **React dashboard** ([web-app/](web-app), served at `http://127.0.0.1:8000/app/` once the API is running): a
-  dark-and-light analytics layout (Vite, React, TypeScript, Tailwind v4, Framer Motion, Phosphor icons,
-  Leaflet; Geist fonts). A grey map with red demand blobs sits behind frosted stat cards, with a ward table,
-  travel-time chart, station siting with the optimality certificate, hospital catchments, a live route finder
-  and the study write-ups. A **Capability** page shows which hospitals can treat each emergency type. It also has a **shareable link** to any exact view (settings live in the URL), a
-  synchronised **before / after** map, a **dispatch-delay** control, **dark mode**, keyboard-operable charts and a
-  one-page **Report** that prints or saves as a PDF. The built bundle is committed in `web-app/dist`; to change it run
-  `cd web-app && npm install && npm run build` (`npm run dev` proxies `/api` to port 8000).
-- **Streamlit dashboard** (`streamlit run dashboard/streamlit_app.py`): a second front end over the same
-  `CityService`, so every figure matches. Pages: overview, coverage map, station siting (with optimality
-  certificate and fairness table), wards and equity, hospitals, algorithms with a live route finder, and an
-  emergency-capability page, and an assumptions page that embeds the sensitivity and robustness studies.
+| Page | What it answers |
+|---|---|
+| **Overview** | Headline coverage, a response-time map, coverage bands (0-10, 10-20, 20-30, 30+ min), the impact curve of adding stations, the worst wards, and the cumulative reach by minute |
+| **Station siting** | Choose `k` and the siting strategy; see marginal gains, the recommended sites with the wards each helps, the optimality certificate and a before and after map |
+| **Wards** | Coverage by ward, sortable, with CSV export (formula-injection safe) |
+| **Hospitals** | Catchment map and comparison table, with the capacity caveat |
+| **Capability** | Which hospitals can treat each of eight emergencies, how far people are from one, the evidence control, and a click-to-check patient location |
+| **Algorithms** | Dijkstra vs A\* latency and explored nodes, benchmark status and a live route finder |
+| **Report** | A one-page summary that prints or saves as a PDF |
+| **Assumptions** | The stated limits, data sources and the sensitivity and robustness studies |
 
-## Quickstart (Python 3.11+)
+<table>
+<tr>
+<td width="50%"><b>Station siting</b>: sites, marginal gains and the optimality certificate<br/><img src="docs/images/siting.png" alt="Station siting page with recommended sites and the 80 percent certificate"/></td>
+<td width="50%"><b>Capability</b>: who can treat a heart attack, and how the answer moves with evidence<br/><img src="docs/images/capability.png" alt="Capability page for heart attack with evidence levels"/></td>
+</tr>
+<tr>
+<td width="50%"><b>Wards</b>: coverage by ward<br/><img src="docs/images/wards.png" alt="Wards table"/></td>
+<td width="50%"><b>Hospitals</b>: catchments, largest first<br/><img src="docs/images/hospitals.png" alt="Hospital catchment list"/></td>
+</tr>
+<tr>
+<td colspan="2"><b>Algorithms</b>: Dijkstra vs A\* with ALT landmarks, benchmark checks and a live route finder<br/><img src="docs/images/algorithms.png" alt="Algorithms page"/></td>
+</tr>
+</table>
 
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
+**Controls on every page** (all live in the URL, so any view is a shareable link): travel-time target, number of new stations, siting strategy (`Most people`, `Equity`, `Densest`, `Core`), mode (`Reach` or `Access`), dispatch delay (0 to 3 minutes), busy share (0 to 30%), traffic scenario, emergency type and evidence level.
 
-pytest                                  # 49 correctness, acceptance, capability and API tests
-python -m scripts.benchmark_algorithms  # stored results shown on the Algorithms page
-python -m scripts.precompute            # headline metrics + data/processed artifacts
-uvicorn src.api.app:app --host 127.0.0.1 --port 8000
-```
+**React dashboard extras:** a grey map with red demand blobs behind frosted stat cards, a synchronised before and after map, dark mode, keyboard-operable charts, a printable one-page report, a full-width layout with an animated backdrop, and a loading signal (top bar, "Updating results" pill and dimmed content) while results compute. A **Copy link to this view** button copies the exact state.
 
-The repository ships a compact road-network snapshot ([data/snapshot](data/snapshot), 9 MB,
-OpenStreetMap extract) and the population and ward files, so a fresh clone needs **no downloads**. The
-first start loads the network and builds landmarks in about 10 seconds and uses roughly 350 MB of RAM; the API
-pre-builds the plans for every target and scenario in the background (memory grows to roughly 800 MB or more as they are cached) so switching a
-control does not wait on a cold plan. To refresh from live OpenStreetMap run `python -m scripts.build_snapshot` (about 3 minutes once OSM
-responses are cached, 30+ minutes cold). If the snapshot is deleted and Overpass is unreachable the loader stops
-with an error; it never silently substitutes made-up roads.
+**Streamlit dashboard** (`streamlit run dashboard/streamlit_app.py`): overview, coverage map, station siting (with the certificate and a fairness table), wards and equity, hospitals, algorithms with a live route finder, emergency capability, and an assumptions page that embeds the sensitivity and robustness studies.
 
-```bash
-pip install -r requirements.txt
-streamlit run dashboard/streamlit_app.py      # Streamlit dashboard on :8501
-```
+---
 
-**Small hosts** (512 MB): set `GOLDENHOUR_LOW_MEMORY=1` (the Dockerfile and `render.yaml` do). It caps the result caches
-and, instead of pre-building every combination, requests each page's default view once at startup; the API then idles near
-320 MB and peaks near 390 MB, with identical results.
+## Key results
 
-**Docker** (API and React dashboard, no downloads): `docker build -t goldenhour . && docker run -p 8000:8000 goldenhour`,
-then open `http://127.0.0.1:8000/app/`.
-
-**Deploying your own copy (free).**
-- *Streamlit:* sign in at share.streamlit.io with GitHub, choose this repository, branch `main`, file
-  `dashboard/streamlit_app.py`.
-- *API and React dashboard:* on render.com choose New, then Blueprint, and point it at the repository; `render.yaml`
-  creates one free Docker web service. Render does not redeploy on push here: use Manual Deploy, then Deploy latest
-  commit. Point an external cron job (for example cron-job.org) at your service's `/health` every 10 minutes so the instance stays awake.
-- Hugging Face Docker Spaces need a paid plan, and the API needs more than 512 MB without low-memory mode.
-
-**Tests.** `pytest` runs the Python suite of 49 tests (algorithms, siting, capability model, compact graph, API contract). `cd web-app && npx playwright test`
-drives the real dashboard in a browser (every page, shareable links, dispatch delay, dark mode, keyboard charts,
-tooltip escaping, CSV safety); locally add `PW_CHANNEL=chrome PW_PYTHON=/path/to/.venv/bin/python` to use an
-installed Chrome (15 browser tests). GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs both on every push.
-
-**Your own data for the three biggest assumptions.** Each is an input, not a guess baked into the code:
-
-- *Measured traffic.* Give it observed trips (GPS traces, taxi or ambulance logs; template in
-  [data/templates/observed_trips_template.csv](data/templates/observed_trips_template.csv)) and run
-  `python -m scripts.calibrate_traffic trips.csv --source "Fleet GPS, Nov 2026"`. It routes every trip on the
-  model graph, takes the median of observed over modelled time, and the API then offers a **Measured** scenario
-  next to free flow, normal and peak (with the spread and trips used). Without observed trips there is no
-  measured scenario; nothing is invented. The repository ships one calibration, from the public BMTC bus GPS
-  dataset of the CNI 2022 hackathon (1,205 source-destination pairs with observed times; 898 usable): buses run
-  **3.19 times slower than the model's normal speeds** (middle half of trips 2.33 to 4.14). That is a pessimistic bound,
-  not an ambulance speed, because buses stop and dwell; the dashboards label it so. Replace it with ambulance or taxi
-  trips when you have them.
-- *Hospital capacity.* Put bed counts and trauma levels in `hospitals.curated_csv`. The Hospitals page then shows
-  people per bed for each catchment, and `hospitals.min_beds` can drop small facilities from the network.
-  This is a load indicator, not live occupancy.
-- *Ambulance availability.* The **Busy** control sets the chance that the nearest base is already out on a call;
-  that call goes to the next-nearest base (a two-nearest-base search, about twice the cost of one). The overview
-  shows expected coverage under that busy share. `erlang_b()` in
-  [src/algorithms/analytics.py](src/algorithms/analytics.py) turns call volume, job length and fleet size into that
-  probability.
-
-### Which hospital can treat which emergency
-
-The **Capability** page (and `/api/v1/capability/*`) answers the
-question for eight emergency types: any acute emergency, major trauma, heart attack, stroke, childbirth, child
-emergency, newborn emergency (needs a neonatal ICU) and serious burns (needs a burns unit). Each hospital's services are graded by evidence (`confirmed` curated file, `tagged` OpenStreetMap,
-`name`, `probable` large hospital), the Evidence control shows how the answer moves as weaker evidence is dropped,
-and a map click compares the nearest hospital with the nearest one that can actually treat the emergency. OSM
-carries a speciality for only 15 of 96 hospitals (14 more hospitals, including Victoria, Aster CMI, Apollo, Narayana and Fortis sites, were added from [data/hospitals_extra.csv](data/hospitals_extra.csv)), so the hospitals that could treat each emergency were checked
-against their own websites on 2026-12-13 and 33 are recorded as `confirmed`, each with source URLs, in
-[data/capability/curated.csv](data/capability/curated.csv); 63 of the 96 hospitals have no official evidence and stay unverified
-and flagged. The result is still a range, but a bounded one: counting only confirmed hospitals, 45% to 63% of people live
-within 10 minutes (peak) of a hospital for each of the six core emergency types (53% for newborn, 38% for burns), against about 78% if every large hospital is assumed
-capable (before verification, names and tags alone gave 5.6% for heart attacks and 12% for stroke). The full requirements, method, per-hospital results and limits are in
-[docs/hospital_capability_requirements.md](docs/hospital_capability_requirements.md).
-
-**Another city.** `python -m scripts.new_city mysuru "Mysuru" 12.2958 76.6394 --radius-km 12` writes
-`config/cities/mysuru.toml` and prints the commands that build its data; point `GOLDENHOUR_CONFIG` at it.
-A curated hospital list (with beds and trauma level, shown in the Hospitals page) goes in
-`hospitals.curated_csv`; see [data/templates](data/templates).
-
-Settings (radius, speeds, curated hospital and population CSVs, traffic
-multipliers) are in [config/default.toml](config/default.toml).
-
-## Data
-
-- Roads and hospitals: OpenStreetMap via OSMnx (25 km around central Bengaluru, 96
-  facilities tagged `emergency=yes`; 14 of them, such as labs and dental, eye and hair clinics, cannot receive an
-  emergency patient and are left out, leaving 82). Speeds are OSM tags or the fallback table in the config.
-- Population: [WorldPop](https://www.worldpop.org) 2020 100 m building-constrained grid for
-  India (CC BY 4.0), turned into `data/population/cells.csv` by
-  `python -m scripts.fetch_population`. Each 100 m cell goes to its nearest road node. The raw
-  raster (531 MB) goes in `data/raw/` and is not committed.
-- Wards: 541 OSM ward polygons, with village polygons where no ward exists
-  (`data/population/wards.geojson`). Each road node takes the polygon it lies in. About 2.4%
-  of people fall outside every polygon; they are counted in totals but not ranked.
-- If OpenStreetMap cannot be reached the loader stops with an error. Set
-  `roads.allow_synthetic_fallback = true` only for an offline demo with made-up roads.
-
-## Example output (live data, 10 min target, peak scenario)
-
-13.43M represented people, 96 emergency-capable hospitals, ambulance-reach mode, assumed 1.35x peak multiplier, 25 km study area.
-Reproduce with `python -m scripts.precompute --scenario peak`.
+Peak-traffic scenario (assumed `1.35x` multiplier), 10 minute target, ambulance-reach mode, 25 km study area, 13.43 million people, 96 hospitals. Reproduce with `python -m scripts.precompute --scenario peak`.
 
 | Metric | Baseline | +1 station | +3 stations |
 |---|---:|---:|---:|
@@ -177,51 +169,471 @@ Reproduce with `python -m scripts.precompute --scenario peak`.
 | Weighted mean time (min) | 6.04 | 5.78 | 5.44 |
 | p90 time (min) | 12.45 | 11.64 | 10.16 |
 
-Hospital access (location to nearest hospital, no new stations) is 83.05% within 10
-minutes in the same scenario. With free-flow speeds the baseline is 94.80% and three
-stations reach 97.37%. [docs/sensitivity.md](docs/sensitivity.md) shows how these move
-with the congestion multiplier and with hospitals missing from the OSM list. A call-handling
-delay can be set in the dashboards; it shortens the travel budget minute for minute.
+- **Hospital access** (location to nearest hospital, no new stations) is `83.05%` within 10 minutes in the same scenario.
+- **Free flow** (`0.85x`): `94.80%` today and `97.37%` with three stations.
+- **Measured traffic** (calibrated from observed bus trips, `3.19x`): `46.81%` whole area and `53.53%` core. This is a pessimistic bound, see [calibration](#traffic-scenarios-and-calibration).
+- Three well-placed stations bring about **765,000 more people** inside the window.
+- Under normal (uncongested) traffic the core is already `99.3%` covered, so the problem is a peak-hour problem.
 
 ### How far to trust these numbers
 
-- **Siting quality is certified.** For three stations the plan is provably at least 80% of the best possible
-  coverage over the 250 candidate sites (the bound is conservative; swap refinement improves greedy by 2 to 3%
-  at k=8). The equity objective costs about 0.1 percentage points of headline coverage and moves people out of
-  under-served wards (at k=3, 981k instead of 1.04M people live in wards below 80% coverage).
-- **The study-area edge matters, so both figures are shown.** People within 12 km are 98.6% covered already
-  and within 15 km 93.9%; the 15 to 25 km ring is only 23.0% covered at peak because hospitals just outside the
-  25 km extract are not modelled ([docs/robustness.md](docs/robustness.md)). The whole-area number is a
-  conservative citywide figure, the core number is the fairer one for the city itself, and the `Core`
-  siting strategy only places stations inside the core radius.
-- **Ranges, not points.** Across 25 combinations of congestion (1.0 to 1.75x) and missing hospitals (up to 20%),
-  baseline coverage spans 72 to 91% and three stations always help (+3 to +8 points). The peak-scenario sites
-  keep 90% of each scenario's best gain on average (worst 65%).
+- **Siting quality is certified.** For three stations the plan is provably at least `80%` of the best possible coverage over the 250 candidate sites (the bound is conservative; swap refinement improves greedy by 2 to 3% at k=8). The equity objective costs about `0.1` percentage points of headline coverage and moves people out of under-served wards (at k=3, 981k instead of 1.04M people live in wards below 80% coverage).
+- **The study-area edge matters, so both figures are shown.** People within 12 km are `98.6%` covered already and within 15 km `93.9%`; the 15 to 25 km ring is only `23.0%` covered at peak because hospitals just outside the 25 km extract are not modelled ([robustness](docs/robustness.md)). The whole-area number is a conservative citywide figure, the core number is the fairer one for the city itself, and the `Core` siting strategy only places stations inside the core radius.
+- **Ranges, not points.** Across 25 combinations of congestion (1.0 to 1.75x) and missing hospitals (up to 20%), baseline coverage spans `72%` to `91%` and three stations always help (+3 to +8 points). The peak-scenario sites keep `90%` of each scenario's best gain on average (worst `65%`).
 
-Benchmark on the full graph (274k nodes, 40 random queries): A* with ALT landmarks expands about 16.6k nodes
-per query against 124k for Dijkstra, a median 4.2x speedup, with 0 cost mismatches against
-Dijkstra and NetworkX.
+**Sensitivity to the congestion multiplier** (from [docs/sensitivity.md](docs/sensitivity.md), 10 minute target):
 
-See [docs/case_study.md](docs/case_study.md) for the case-study write-up (problem, method, results,
-limitations), [docs/architecture.md](docs/architecture.md) for the model, complexity and
-limitations, and [docs/demo_script.md](docs/demo_script.md) for the walkthrough.
+| Multiplier | Scenario | Hospital access | Reach (k=0) | Reach (+3 stations) |
+|---:|---|---:|---:|---:|
+| 0.85 | free flow | 94.51% | 94.80% | 97.37% |
+| 1.0 | normal | 91.76% | 92.12% | 95.28% |
+| 1.35 | peak | 83.05% | 84.00% | 89.69% |
+| 1.75 |  | 75.16% | 75.47% | 82.41% |
+| 2.0 |  | 70.55% | 71.04% | 78.33% |
 
-## Project status and known limits
+**Does the boundary matter?** (from [docs/robustness.md](docs/robustness.md), peak, 3 stations)
 
-The project is complete as a planning tool. What it does not claim, and what would need outside input:
+| People within | Population | Baseline | +3 stations |
+|---:|---:|---:|---:|
+| 6 km | 4,495,997 | 100.0% | 100.0% |
+| 12 km | 10,088,622 | 98.6% | 99.7% |
+| 15 km | 11,550,168 | 93.9% | 97.8% |
+| 25 km | 13,204,401 | 85.1% | 90.7% |
 
-- **Capability is evidence-graded, not certified, and the hospital list may be incomplete.** 33 hospitals are confirmed
-  from their own websites (sources in [data/capability/curated.csv](data/capability/curated.csv)); the other 63 have no
-  usable official source, and a few hospitals (for example Bowring and Lady Curzon, Indira Gandhi Institute of Child
-  Health, Fortis Richmond Road, Command Hospital) were not added without an official statement. This is handled by
-  telling the user rather than by pretending to be complete: every page of both dashboards says "Call the hospital before
-  you travel", and each unverified hospital is flagged "not verified, call before travelling". Only phone calls would
-  close the gap itself.
-- **No live status.** Beds, specialists on duty and ambulance availability are not modelled; travel time is a road
-  estimate under a chosen traffic scenario, not a dispatch time.
-- **Clinical definitions are simplified** (for example "stroke" means a neurology service is listed) and should be reviewed
-  by a clinician before any operational use.
-- **One dashboard per audience.** The original single-file HTML dashboard was retired; the API redirects `/` to the React app at `/app/`.
-- **Free hosting.** Render's free instance is pinged every 10 minutes by an external cron job so it stays awake, and
-  Streamlit Cloud every 3 hours (best effort; a hibernated Streamlit app wakes with one click). After changing code under
-  `src/`, redeploy Render manually and reboot the Streamlit app, which keeps old modules in memory.
+**Algorithm benchmark** on the full graph (274k nodes, 40 random queries, seed 42): A\* with ALT landmarks expands about `16.6k` nodes per query against `124k` for Dijkstra, a median `4.2x` speedup in time (p90 `24x`), with `0` cost mismatches against Dijkstra and NetworkX.
+
+---
+
+## Architecture
+
+One FastAPI `CityService` loads the road graph, hospitals, population and wards once and answers every question; both dashboards are thin front ends over it.
+
+```mermaid
+flowchart LR
+    subgraph DATA["Data (committed snapshot, no downloads)"]
+        OSM[("OpenStreetMap<br/>roads, hospitals, wards")]
+        WP[("WorldPop 100 m<br/>population")]
+        CAP[("Capability CSVs<br/>curated + OSM tags")]
+        CAL[("Traffic calibration<br/>CNI-22 bus GPS")]
+    end
+    OSM --> L["Loader + snapshot<br/>src/data"]
+    WP --> L
+    CAP --> L
+    L --> G["Compact CSR road graph<br/>274k nodes, 677k edges"]
+    G --> MS["Multi-source Dijkstra<br/>reach and access"]
+    MS --> COV["Coverage by target,<br/>scenario, delay, busy share"]
+    COV --> OPT["Siting: CELF greedy + 1-swap<br/>+ certified upper bound"]
+    CAL --> COV
+    COV --> SVC["CityService<br/>src/api/app.py"]
+    OPT --> SVC
+    PRE[("Precomputed store<br/>data/precomputed")] --> SVC
+    SVC -->|"/api/v1/*"| REACT["React dashboard<br/>/app/"]
+    SVC --> ST["Streamlit dashboard"]
+```
+
+### Two modes, kept separate
+
+| Mode | Direction | Used for |
+|---|---|---|
+| `hospital_access` | location to nearest hospital (reversed-graph search) | `k = 0` views, hospital catchments |
+| `ambulance_reach` | start point to location (forward search) | Station siting, before and after, any `k > 0` view |
+
+`ambulance_reach` assumes existing hospitals are also existing ambulance bases. Its `k = 0` baseline can differ from `hospital_access` on one-way streets, and the optimisation curve always uses `ambulance_reach`.
+
+### Layers
+
+| Layer | Where | Responsibility |
+|---|---|---|
+| Algorithms | `src/algorithms/` | Heap, Dijkstra, A\*, landmarks, multi-source search, analytics, station placement, the compact CSR graph |
+| Data | `src/data/` | Snapshot loader, hospitals (OSM plus extras), wards, capability grading, traffic calibration |
+| Service | `src/api/app.py` | `CityService`, caching, low-memory mode, REST endpoints, the `/app/` mount |
+| Precomputed store | `src/api/precomputed.py`, `data/precomputed/` | Fingerprinted, committed answers for the default views |
+| React front end | `web-app/` | The main dashboard, built into `web-app/dist` and served by the API |
+| Streamlit front end | `dashboard/` | Second dashboard over the same service |
+| Scripts | `scripts/` | Build the snapshot, population, capability tags, calibration, benchmarks, studies, precomputed store |
+
+---
+
+## Core algorithms
+
+All implemented from scratch, with zero `heapq`:
+
+- **Indexed binary min-heap** ([min_heap.py](src/algorithms/min_heap.py)): array-backed, `O(log n)` `push`, `pop_min` and `decrease_key`.
+- **Dijkstra and A\*** ([shortest_path.py](src/algorithms/shortest_path.py)): point-to-point routing with an admissible Haversine travel-time heuristic, edge-length tracking and node and edge instrumentation.
+- **ALT landmarks** ([landmarks.py](src/algorithms/landmarks.py)): `h(v) = max(haversine / max speed, ALT bound)`. Six landmarks and the triangle inequality give a bound that never overestimates and stays consistent, which cuts expanded nodes about `7.5x` on the 274k-node graph.
+- **Multi-source Dijkstra** ([multi_source.py](src/algorithms/multi_source.py)): simultaneous wave expansion from all existing hospitals and stations to compute city-wide response times and catchments.
+- **Population-weighted analytics** ([analytics.py](src/algorithms/analytics.py)): weighted mean, median and p90, four travel-time bands, ward rankings, hospital catchments, and `erlang_b()` for the busy probability.
+- **Station siting** ([station_placement.py](src/algorithms/station_placement.py)): lazy-greedy (CELF) maximum coverage, then a 1-swap local search, plus a certified upper bound and an optional equity weighting. See below.
+- **Compact road graph** ([graph.py](src/algorithms/graph.py)): the 677k-edge network is stored in flat arrays (CSR) with the same interface and edge order as the dict graph, cutting memory from about 430 MB to 115 MB with identical results (a test compares the two edge for edge).
+- **Offline benchmark suite** ([benchmark_algorithms.py](scripts/benchmark_algorithms.py)): custom Dijkstra, custom A\* and NetworkX reference over random origin-destination queries, with correctness checks (randomised heap decrease-key, Dijkstra equals NetworkX, A\* equals Dijkstra, multi-source equals the minimum of single-source runs, disconnected-graph behaviour).
+
+| Operation | Cost |
+|---|---|
+| Heap push, pop, decrease-key | `O(log n)` |
+| Dijkstra, A\*, multi-source | `O((V + E) log V)` |
+| Candidate reach sets (C candidates, truncated search) | `O(C (V + E) log V)` worst case |
+| Greedy selection | `O(k x total reach-set size)` |
+| Nearest-node snap | `O(V)` linear scan |
+
+---
+
+## Station siting method
+
+1. **Candidates.** Up to 250 nodes from the largest underserved clusters, at least 1 km apart.
+2. **Reach sets.** Each candidate's coverage set comes from a time-limited Dijkstra; coverage is a monotone submodular function.
+3. **Selection.** Lazy greedy (CELF) gives the nested plan. For the displayed `k`, a 1-swap local search replaces any chosen site by a better outside candidate until none helps.
+4. **Certificate.** For any set `S`, `OPT <= f(S) + the k largest marginal gains over S`. The tightest bound over all prefixes of the chosen sites is reported, so the "certified fraction of optimum" is a proven lower bound on achieved over best possible, over the same candidates.
+5. **Equity.** Weights `1 + lambda * (1 - ward coverage)` (`lambda` in `config/default.toml`) change what is maximised; reported gains stay in real people.
+
+Candidate strategies: `underserved_population`, `top_population_nodes`, `equity_weighted` and `core_underserved` (the dashboards call these Most people, Densest, Equity and Core).
+
+The certificate is relative to the candidate set, not every road node. Exact site locations are fragile across scenarios (the same site is re-chosen in 20 to 40% of scenarios), but the coverage gain is not (90% of the best gain is kept on average).
+
+---
+
+## Which hospital can treat which emergency
+
+A heart attack at a dental clinic's doorstep is not helped by the dental clinic. The **Capability** page and `/api/v1/capability/*` answer, for eight emergency types, which hospitals can treat it, how long the nearest one takes to reach, and how many people live within the target time of one.
+
+| Emergency | Needs |
+|---|---|
+| Any acute emergency | A 24-hour emergency department |
+| Major trauma | Emergency department and (surgery or orthopaedics) |
+| Heart attack | Cath lab or cardiology |
+| Stroke | Neurology |
+| Childbirth emergency | Obstetrics |
+| Child emergency | Paediatrics |
+| Newborn emergency | A neonatal ICU |
+| Serious burns | A burns unit |
+
+Thirteen capabilities are tracked per hospital: 24-hour ED, surgery, orthopaedics, ICU, blood bank, cardiology, cath lab, neurology, CT, obstetrics, NICU, paediatrics and burns. These definitions are simplified (for example "stroke" means a neurology service is listed) and should be reviewed by a clinician before any operational use.
+
+**Evidence ladder.** Each hospital's services are graded `probable` (large hospital, unverified) < `name` < `tagged` (OpenStreetMap) < `confirmed` (curated file with source URLs). The **Evidence** control shows how the answer moves as weaker evidence is dropped, and a map click compares the nearest hospital with the nearest one that can actually treat the emergency, with the extra minutes and what is missing.
+
+**Verification.** OpenStreetMap carries a speciality for only 15 of 96 hospitals. The hospitals that could treat each emergency were checked against their own websites on 2026-12-13, and **33 are recorded as `confirmed`**, each with source URLs, an access date and a note, in [data/capability/curated.csv](data/capability/curated.csv). 63 of the 96 have no official evidence and stay unverified and flagged. A curated row overrides inference both ways and is ignored if its hospital name no longer matches the id.
+
+**The result is a range, but a bounded one.** Share of people within 10 minutes (peak, whole area) of a hospital that can treat:
+
+| Emergency | confirmed | tagged | name | probable |
+|---|---:|---:|---:|---:|
+| Any acute emergency | 70.4% | 83.0% | 83.1% | 83.1% |
+| Major trauma | 58.7% | 65.8% | 65.8% | 78.2% |
+| Heart attack | 63.4% | 63.4% | 63.4% | 78.2% |
+| Stroke | 59.7% | 59.7% | 59.7% | 78.2% |
+| Childbirth emergency | 51.6% | 58.7% | 61.2% | 78.6% |
+| Child emergency | 44.9% | 55.0% | 58.5% | 78.6% |
+| Newborn emergency | 53.2% | 53.3% | 53.3% | 78.4% |
+| Serious burns | 38.1% | 38.1% | 38.1% | 38.1% |
+
+Before verification, names and tags alone gave only `5.6%` for heart attacks and `12%` for stroke.
+
+**Network changes.** Fourteen listed facilities (labs, dental, eye, hair, cosmetic, oncology and primary-care clinics) are tagged `emergency=yes` in OpenStreetMap but cannot receive an emergency patient; they are recognised and left out, leaving 82. Fourteen real hospitals missing from OpenStreetMap (including Victoria, Aster CMI, Apollo, Narayana and Fortis sites) were added from [data/hospitals_extra.csv](data/hospitals_extra.csv), each with a source URL, bringing the network to 96. Specialist hospitals (cardiac, maternity, children's) qualify for their own emergency type only. A few hospitals (Bowring and Lady Curzon, Indira Gandhi Institute of Child Health, Fortis Richmond Road, Command Hospital and the maternity-only or day-care units) were not added for lack of an official statement or accessible page.
+
+Full requirements, method, per-hospital results and limits: [docs/hospital_capability_requirements.md](docs/hospital_capability_requirements.md).
+
+---
+
+## Traffic scenarios and calibration
+
+Traffic scenarios multiply every travel time by a configured constant, so routes do not change between scenarios. `free flow` is `0.85x`, `normal` is `1x` and `peak` (the default) is an assumed `1.35x`. These are assumptions, not measurements; [sensitivity](docs/sensitivity.md) shows `0.85x` to `2.0x`.
+
+**Measured scenario.** Give the project observed trips (GPS traces, taxi or ambulance logs; template in [data/templates/observed_trips_template.csv](data/templates/observed_trips_template.csv)) and run:
+
+```bash
+python -m scripts.calibrate_traffic trips.csv --source "Fleet GPS, Nov 2026"
+```
+
+It routes every trip on the model graph, takes the median of observed over modelled time, and the API then offers a **Measured** scenario next to free flow, normal and peak, with the spread and the trips used. It refuses to calibrate from fewer than 5 trips, and without observed trips there is no measured scenario; nothing is invented.
+
+The repository ships one calibration, from the public BMTC bus GPS dataset of the CNI 2022 hackathon: 1,205 source-destination pairs with observed times, 898 usable. Buses run **`3.19` times slower than the model's normal speeds** (middle half of trips `2.33` to `4.14`). That is a pessimistic bound, not an ambulance speed, because buses stop and dwell; both dashboards label it so. Replace it with ambulance or taxi trips when you have them. The raw files stay in the git-ignored `data/raw/cni22`; the result is committed in [data/calibration/traffic.json](data/calibration/traffic.json).
+
+**Other assumptions you can supply:**
+
+- **Hospital capacity.** Put bed counts and trauma levels in `hospitals.curated_csv`. The Hospitals page then shows people per bed for each catchment, and `hospitals.min_beds` can drop small facilities. This is a load indicator, not live occupancy.
+- **Ambulance availability.** The **Busy** control sets the chance that the nearest base is already out on a call; that call goes to the next-nearest base (a two-nearest-base search, about twice the cost of one). The overview shows expected coverage under that busy share. `erlang_b()` in [analytics.py](src/algorithms/analytics.py) turns call volume, job length and fleet size into that probability.
+- **Dispatch delay.** A single number of minutes (0 to 3) subtracted from the target, minute for minute.
+
+---
+
+## Data
+
+| Data | Source | Notes |
+|---|---|---|
+| Roads and hospitals | OpenStreetMap via OSMnx, 25 km around central Bengaluru | 96 facilities tagged `emergency=yes`; 14 non-emergency ones left out leaves 82, plus 14 added extras. Speeds are OSM tags or the fallback table in the config |
+| Population | [WorldPop](https://www.worldpop.org) 2020, 100 m building-constrained grid for India (CC BY 4.0) | Turned into `data/population/cells.csv` by `scripts/fetch_population.py`; each cell goes to its nearest road node. The raw 531 MB raster goes in `data/raw/` and is not committed |
+| Wards | 541 OSM ward polygons, with village polygons where no ward exists | `data/population/wards.geojson`. About 2.4% of people fall outside every polygon; they are counted in totals but not ranked |
+| Hospital capability | Hospital websites (curated), OSM tags | `data/capability/curated.csv`, `data/capability/osm_tags.csv` |
+| Extra hospitals | Official pages, geocoded | `data/hospitals_extra.csv` |
+| Traffic calibration | CNI 2022 BMTC bus GPS dataset | `data/calibration/traffic.json` |
+
+The repository ships a compact road-network snapshot ([data/snapshot](data/snapshot), 9 MB OpenStreetMap extract) and the population and ward files, so a fresh clone needs **no downloads**. If OpenStreetMap cannot be reached and the snapshot is missing, the loader stops with an error; it never silently substitutes made-up roads (set `roads.allow_synthetic_fallback = true` only for an offline demo). The dataset cache digest covers the snapshot, extra hospitals, capability files and population, so changing any of them rebuilds the cache.
+
+---
+
+## Tech stack
+
+| Layer | Technology | Used for |
+|---|---|---|
+| Language | Python 3.11+ (Docker uses 3.12) | Algorithms, data pipeline, API, Streamlit |
+| Geospatial | OSMnx, Shapely, rasterio (population rebuild only), pandas | Road and hospital extraction, ward polygons, population allocation |
+| Algorithms | Own heap, Dijkstra, A\*, ALT, CELF; NetworkX for verification only | Routing and siting |
+| API | FastAPI, Uvicorn, httpx, requests | Typed REST service, OpenAPI docs |
+| React app | React, Vite, TypeScript, Tailwind CSS v4, Framer Motion, Phosphor icons, Leaflet, Geist fonts | The main dashboard |
+| Streamlit app | Streamlit, Plotly | The second dashboard |
+| Testing | pytest, Playwright | 61 Python tests, 15 browser tests |
+| DevOps | Docker, GitHub Actions, Render, Streamlit Cloud, cron-job.org | Containers, CI, hosting, keep-alives |
+| Docs | Markdown, Mermaid | Case study, architecture, studies |
+
+---
+
+## Quickstart and commands
+
+```bash
+# 1. Clone and install (Python 3.11+)
+git clone https://github.com/simply-mihir/ambulance-golden-hour.git
+cd ambulance-golden-hour
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+
+# 2. Run the tests
+pytest
+
+# 3. Start the API and the React dashboard
+uvicorn src.api.app:app --host 127.0.0.1 --port 8000     # open http://127.0.0.1:8000/app/
+
+# 4. Or start the Streamlit dashboard
+streamlit run dashboard/streamlit_app.py                  # http://localhost:8501
+```
+
+The first start loads the network and builds landmarks in about 10 seconds and uses roughly 350 MB of RAM; the API pre-builds the plans for every target and scenario in the background (memory grows to roughly 800 MB or more as they are cached) so switching a control does not wait on a cold plan.
+
+| Command | What it does |
+|---|---|
+| `pytest` | 61 correctness, acceptance, capability, precomputed-store and API tests |
+| `python -m scripts.benchmark_algorithms` | Dijkstra vs A\* vs NetworkX benchmark; results shown on the Algorithms page |
+| `python -m scripts.precompute --scenario peak` | Headline metrics and `data/processed` artifacts |
+| `python -m scripts.precompute_responses` | Regenerate the committed precomputed store (about 12 minutes) |
+| `python -m scripts.build_prebuilt` | Rebuild the prebuilt dataset in `data/prebuilt/` (clear `data/cache` first) |
+| `python -m scripts.build_snapshot` | Refresh the road snapshot from live OpenStreetMap (about 3 minutes with cached responses, 30+ minutes cold) |
+| `python -m scripts.fetch_population` | Rebuild the population cells from the WorldPop raster |
+| `python -m scripts.fetch_capability_tags` | Fetch OSM speciality tags for hospitals |
+| `python -m scripts.calibrate_traffic trips.csv --source "..."` | Calibrate the measured traffic scenario from observed trips |
+| `python -m scripts.sensitivity` | Regenerate [docs/sensitivity.md](docs/sensitivity.md) |
+| `python -m scripts.robustness` | Regenerate [docs/robustness.md](docs/robustness.md) |
+| `python -m scripts.new_city mysuru "Mysuru" 12.2958 76.6394 --radius-km 12` | Scaffold the config for another city |
+| `cd web-app && npm install && npm run build` | Rebuild the React bundle into `web-app/dist` (`npm run dev` proxies `/api` to port 8000) |
+| `cd web-app && npx playwright test` | 15 browser tests against the real app |
+| `docker build -t goldenhour . && docker run -p 8000:8000 goldenhour` | Run the API and React dashboard in a container |
+
+Locally, the Playwright suite can use an installed Chrome: `PW_CHANNEL=chrome PW_PYTHON=/path/to/.venv/bin/python npx playwright test`.
+
+**Small hosts (512 MB).** Set `GOLDENHOUR_LOW_MEMORY=1` (the Dockerfile and `render.yaml` do). It caps the result caches and, instead of pre-building every combination, requests each page's default view once at startup; the API then idles near 320 MB and peaks near 390 MB, with identical results.
+
+**Another city.** `scripts/new_city.py` writes `config/cities/<id>.toml` and prints the commands that build its data; point `GOLDENHOUR_CONFIG` at it. A curated hospital list with beds and trauma level goes in `hospitals.curated_csv` (see [data/templates](data/templates)). One city runs per service; rebuilding the OSM extract from scratch is slow and peaks near 2 GB.
+
+---
+
+## API reference
+
+Interactive docs at `/docs`. The main endpoints:
+
+| Endpoint | Method | Purpose |
+|---|---|---|
+| `/health` | GET | Liveness check (the cron job pings this) |
+| `/api/v1/meta` | GET | City, counts, scenarios (including the measured one), traffic calibration, defaults |
+| `/api/v1/overview` | GET | Headline coverage, bands, impact curve, optional `k`, `threshold_min`, `scenario`, `mode`, `candidate_strategy`, `min_candidate_spacing_m` and `busy_pct` |
+| `/api/v1/optimize` | POST | Station siting plan with marginal gains and the certificate |
+| `/api/v1/optimization/curve` | GET | Coverage as a function of the number of new stations |
+| `/api/v1/coverage/cells` | GET | Coverage cells for the map |
+| `/api/v1/wards` | GET | Coverage by ward |
+| `/api/v1/wards/boundaries` | GET | Ward polygons |
+| `/api/v1/hospitals` | GET | Hospitals and catchments |
+| `/api/v1/roads` | GET | Road overlay |
+| `/api/v1/route` | POST | Live route finder (Dijkstra or A\*) |
+| `/api/v1/capability/coverage` | GET | Share of people within the target of a capable hospital, per emergency and evidence level |
+| `/api/v1/capability/hospitals` | GET | Which hospitals qualify, with evidence and reasons |
+| `/api/v1/capability/check` | POST | Patient check: nearest hospital versus nearest capable one |
+| `/api/v1/benchmarks/latest` | GET | Stored benchmark results |
+| `/api/v1/benchmarks/run` | POST | Run the benchmark live |
+| `/api/v1/docs/{name}` | GET | The study write-ups shown on the Assumptions page |
+
+Answers served from the precomputed store carry an `X-Precomputed: 1` response header.
+
+---
+
+## Configuration
+
+Settings live in [config/default.toml](config/default.toml). Override the path with `GOLDENHOUR_CONFIG`.
+
+| Section | Key settings |
+|---|---|
+| `[city]` | `id`, `name`, `center`, `radius_m` (25,000) |
+| `[roads]` | `snapshot`, `default_speed_kph`, fallback speeds per road class, `alt_landmarks` (6), `allow_synthetic_fallback` (false) |
+| `[hospitals]` | `curated_csv`, `extra_csv`, `osm_require_emergency_yes`, `max_snap_distance_m`, `min_beds` |
+| `[population]` | `format = "grid"`, `source_csv`, `ward_geojson`, `allocation = "nearest"` |
+| `[coverage]` | `default_threshold_min` (10), `default_scenario` (peak), `thresholds_min`, `dispatch_delay_options_min` |
+| `[optimization]` | `max_k` (8), `max_candidates` (250), `core_radius_m` (15,000), `warm_all` |
+
+| Environment variable | Purpose |
+|---|---|
+| `GOLDENHOUR_CONFIG` | Path to an alternative config (another city) |
+| `GOLDENHOUR_LOW_MEMORY` | `1` caps caches and warms only default views, for 512 MB hosts |
+| `PORT` | Port for the container command (default 8000) |
+
+---
+
+## Performance and the precomputed store
+
+On the 512 MB Render free plan, computing the default views used to exceed the memory limit and Render restarted the instance every 10 to 20 minutes, wiping its caches. The fix:
+
+- **Compact CSR graph** (115 MB instead of 430 MB) with identical results.
+- **Low-memory mode** that caps caches and computes one view at a time.
+- **A committed precomputed store** in `data/precomputed/` with 254 answers: every travel-time target and traffic scenario (including measured), 0 or 3 new stations, and all capability views. A cold start answers them from disk in milliseconds at about 290 MB.
+- **A fingerprint** of the source, config, snapshot, capability CSV, population and calibration. After changing any of them, run `python -m scripts.precompute_responses` and commit the result; a test fails until you do, and stale files switch themselves off rather than serve wrong numbers.
+
+Store keys use the full declared query parameters (for example, overview needs `candidate_strategy=underserved_population&busy_pct=0`), which both dashboards send. A combination nobody has opened yet is computed on demand, one to two minutes the first time and instant after that.
+
+---
+
+## Testing and CI
+
+| Suite | Count | What it checks |
+|---|---:|---|
+| `pytest` | 61 | Heap, Dijkstra, A\* and multi-source correctness against NetworkX, compact graph equals dict graph edge for edge, station placement and the certificate, capability grading and evidence ladder, acceptance numbers, precomputed-store freshness, API contract |
+| Playwright (`web-app/e2e/`) | 15 | Every page of the real dashboard: shareable links, dispatch delay, dark mode, keyboard charts, tooltip escaping, CSV safety, the measured-scenario label, capability evidence and patient check |
+
+[GitHub Actions](.github/workflows/ci.yml) runs the Python suite on every push, then builds the React dashboard, installs Chromium and runs the Playwright suite against the real API.
+
+---
+
+## Deployment
+
+| Piece | Host | Notes |
+|---|---|---|
+| API and React dashboard | Render free plan (Docker) | [render.yaml](render.yaml), health check on `/health`, `GOLDENHOUR_LOW_MEMORY=1`. Render does not redeploy on push here: use Manual Deploy, then Deploy latest commit |
+| Streamlit dashboard | Streamlit Community Cloud | Repository `main`, file `dashboard/streamlit_app.py`. After changing code under `src/`, reboot the app, which keeps old modules in memory |
+| Keep-alive | cron-job.org | `/health` every 10 minutes for Render; the Streamlit app every 3 hours |
+| Local | `uvicorn`, `streamlit run`, `docker run` | See [Quickstart](#quickstart-and-commands) |
+
+**Deploying your own copy (free).**
+
+- *Streamlit:* sign in at share.streamlit.io with GitHub, choose this repository, branch `main`, file `dashboard/streamlit_app.py`.
+- *API and React dashboard:* on render.com choose New, then Blueprint, and point it at the repository; `render.yaml` creates one free Docker web service. Point an external cron job at your service's `/health` every 10 minutes so the instance stays awake.
+- Hugging Face Docker Spaces need a paid plan, and the API needs more than 512 MB without low-memory mode.
+
+---
+
+## Limitations and how they are handled
+
+The project is complete as a planning tool. What it does not claim, and how each limit is handled:
+
+| Limitation | How it is handled |
+|---|---|
+| **Times are road estimates, not response times.** Dispatch delay, busy share and congestion are inputs; live traffic and crew rosters are not modelled | Every number is labelled an estimate; scenarios, dispatch delay and busy share are controls; a measured scenario can be calibrated; sensitivity and robustness studies show the spread |
+| **Capability is evidence-graded, not certified, and the hospital list may be incomplete.** 63 of 96 hospitals have no official evidence | Every page of both dashboards says "Call the hospital before you travel"; each unverified hospital is flagged "not verified, call before travelling"; every capability answer shows its evidence level and the range |
+| **No live status.** Beds, specialists on duty and ambulance availability are not modelled | Stated on every page and in the Assumptions page; capacity enters only as an optional people-per-bed indicator |
+| **Peak traffic is an assumed `1.35x`** | Shown beside `0.85x` to `2.0x` and a measured `3.19x` bound; the measured one is labelled pessimistic because buses dwell |
+| **Study-area edge.** Hospitals just outside 25 km are not modelled, so the 15 to 25 km ring looks worse than it is | Whole-area and core figures both reported; the `Core` strategy sites stations only inside 15 km; edge sites read as "needs attention", not exact locations |
+| **The optimality certificate is relative to the 250 candidates**, not every road node | Wording says "over the same candidates"; exact sites are called fragile while the gain is robust |
+| **Population is a modelled 2020 estimate**, not a census; wards are OSM polygons and may differ from official boundaries; 2.4% of people lie outside every ward | Stated in Assumptions; those people are counted in totals but not ranked |
+| **Clinical definitions are simplified** | Marked for clinician review before any operational use |
+| **Busy model** treats bases independently and sends a call to the next-nearest base; no queues or simultaneous calls | Stated; Erlang-B helper provided to set the busy share from call volume |
+| **Proposed stations are ambulance bases**, so they do not change hospital access | Stated on the siting page |
+| **Free hosting** | Precomputed store, low-memory mode, cron keep-alives, one-click wake for Streamlit |
+| **One city per running service** | `scripts/new_city.py` scaffolds another |
+
+See [docs/architecture.md](docs/architecture.md) and [docs/case_study.md](docs/case_study.md) for the full list. What a real deployment would add: observed ambulance trips to calibrate the measured scenario, a verified hospital capability list with services and beds, call-volume data to set the busy share, and validation against historical response times. The model already accepts all three.
+
+---
+
+## Repository structure
+
+```text
+ambulance-golden-hour/
+├── README.md
+├── LICENSE
+├── requirements.txt                  # Python dependencies
+├── pyproject.toml                    # pytest configuration
+├── Dockerfile                        # API + React dashboard, low-memory mode
+├── render.yaml                       # Render blueprint (one free Docker web service)
+├── .github/workflows/ci.yml          # pytest, then build + Playwright against the real API
+├── .streamlit/config.toml
+├── config/
+│   └── default.toml                  # City, roads, hospitals, population, coverage, optimisation
+├── src/
+│   ├── config.py                     # TOML loader
+│   ├── algorithms/
+│   │   ├── min_heap.py               # Indexed binary min-heap (decrease_key)
+│   │   ├── shortest_path.py          # Dijkstra and A*
+│   │   ├── landmarks.py              # ALT landmark heuristic
+│   │   ├── multi_source.py           # Multi-source Dijkstra
+│   │   ├── station_placement.py      # CELF greedy, 1-swap, certified upper bound, equity
+│   │   ├── analytics.py              # Weighted stats, bands, ward ranking, Erlang-B
+│   │   └── graph.py                  # Dict graph and compact CSR graph
+│   ├── data/
+│   │   ├── city_loader.py            # Snapshot loader, extra hospitals, cache digest
+│   │   ├── snapshot.py               # Offline OSM snapshot read and write
+│   │   ├── wards.py                  # Ward polygons and assignment
+│   │   ├── capability.py             # Emergency definitions, evidence ladder, grading
+│   │   └── calibration.py            # Measured traffic scenario from observed trips
+│   └── api/
+│       ├── app.py                    # CityService + FastAPI endpoints + /app mount
+│       └── precomputed.py            # Fingerprinted committed answers
+├── dashboard/
+│   ├── streamlit_app.py              # Streamlit dashboard
+│   └── theme.py
+├── web-app/                          # React dashboard (Vite + TS + Tailwind v4)
+│   ├── src/                          # pages/, components/, lib/ (api, controls, hooks, format)
+│   ├── e2e/smoke.spec.ts             # 15 Playwright browser tests
+│   └── dist/                         # Committed production build served at /app/
+├── scripts/
+│   ├── build_snapshot.py             # Fetch roads and hospitals from OSM
+│   ├── fetch_population.py           # WorldPop raster to population cells
+│   ├── fetch_capability_tags.py      # OSM speciality tags
+│   ├── calibrate_traffic.py          # Calibrate the measured scenario
+│   ├── precompute.py                 # Headline metrics
+│   ├── precompute_responses.py       # Regenerate data/precomputed
+│   ├── build_prebuilt.py             # Prebuilt dataset
+│   ├── benchmark_algorithms.py       # Dijkstra vs A* vs NetworkX
+│   ├── sensitivity.py                # Congestion and missing-hospital study
+│   ├── robustness.py                 # Boundary and scenario-ensemble study
+│   └── new_city.py                   # Scaffold another city
+├── data/
+│   ├── snapshot/                     # graph.npz, hospitals.csv, meta.json (9 MB OSM extract)
+│   ├── population/                   # cells.csv, wards.geojson
+│   ├── capability/                   # curated.csv (33 hospitals, sourced), osm_tags.csv
+│   ├── calibration/traffic.json      # Measured traffic multiplier (x3.19)
+│   ├── hospitals_extra.csv           # 14 hospitals missing from OSM
+│   ├── precomputed/                  # 254 committed answers + fingerprint
+│   ├── prebuilt/                     # Prebuilt dataset pickle
+│   ├── benchmark_reference.json      # Stored benchmark results
+│   └── templates/                    # Templates for curated hospitals, capabilities, observed trips
+├── tests/                            # 61 pytest tests
+└── docs/
+    ├── case_study.md                 # Problem, method, results, limitations
+    ├── architecture.md               # Model, complexity, limitations, deviations
+    ├── hospital_capability_requirements.md
+    ├── sensitivity.md
+    ├── robustness.md
+    ├── demo_script.md
+    └── images/                       # Dashboard screenshots used in this README
+```
+
+---
+
+## Documentation index
+
+| Document | Contents |
+|---|---|
+| [docs/case_study.md](docs/case_study.md) | Problem, approach, method, results, limitations, reproduction |
+| [docs/architecture.md](docs/architecture.md) | Two modes, complexity, siting method, A\* heuristic, limitations, deviations from the handoff package |
+| [docs/hospital_capability_requirements.md](docs/hospital_capability_requirements.md) | Requirements R1 to R14, evidence ladder, per-hospital results |
+| [docs/sensitivity.md](docs/sensitivity.md) | Results against the congestion multiplier and missing hospitals |
+| [docs/robustness.md](docs/robustness.md) | Study-area boundary and a 25-scenario ensemble |
+| [docs/demo_script.md](docs/demo_script.md) | Walkthrough script for a demo |
+
+---
+
+## License
+
+Released under the [MIT License](LICENSE). Road and hospital data are from OpenStreetMap contributors (ODbL); population is WorldPop 2020 (CC BY 4.0); the traffic calibration uses the public CNI 2022 BMTC bus GPS dataset.
