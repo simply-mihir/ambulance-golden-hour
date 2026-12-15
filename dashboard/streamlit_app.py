@@ -63,9 +63,11 @@ with st.sidebar:
     threshold = max(1, target - delay)
     scen_names = {"free_flow": "Free flow", "normal": "Normal", "peak": "Peak", "measured": "Measured (calibrated)"}
     scen_names = {k: v for k, v in scen_names.items() if k in meta["traffic_scenarios"]}
+    cal = meta.get("traffic_calibration") or {}
     scenario = st.radio(
         "Traffic scenario", list(scen_names), index=list(scen_names).index(meta["default_scenario"]),
         format_func=lambda s: f"{scen_names[s]}  (x{meta['traffic_scenarios'][s]})", horizontal=False,
+        help=(cal.get("note") or "") if "measured" in scen_names else None,
     )
     busy = st.select_slider("Bases busy (share of the time)", meta["busy_options_pct"], value=0, format_func=lambda b: f"{b}%",
                             help="Chance the nearest base is already out on a call; the call then goes to the next-nearest base.")
@@ -110,6 +112,8 @@ def header(eyebrow: str, title: str, lede: str) -> None:
     st.markdown(f'<div class="eyebrow">{eyebrow}</div>', unsafe_allow_html=True)
     st.title(title)
     st.markdown(f'<div class="lede">{lede}</div>', unsafe_allow_html=True)
+    st.caption("Call the hospital before you travel. Services and opening hours are graded from public sources, "
+               "the hospital list may be incomplete, and no bed or specialist availability is known.")
 
 
 def base_map(center=None, zoom=10.1, height=620) -> go.Figure:
@@ -442,9 +446,11 @@ def page_assumptions() -> None:
     with tabs[2]:
         st.markdown(
             "- **Travel times** are road-network estimates, not dispatch times. No call handling, crew turnout, vehicle availability or live traffic.\n"
-            "- **Traffic scenarios** are uniform multipliers (free flow 0.85, normal 1.0, peak 1.35). Peak is an assumption.\n"
+            "- **Traffic scenarios** are uniform multipliers (free flow 0.85, normal 1.0, peak 1.35). Peak is an assumption. "
+            + (f"The Measured scenario (x{meta['traffic_calibration']['multiplier']}) comes from {meta['traffic_calibration']['trips_used']} observed trips: "
+               f"{meta['traffic_calibration']['source']}. {meta['traffic_calibration'].get('note', '')}\n" if meta.get("traffic_calibration") else "\n") +
             "- **Population** is a modelled 2020 estimate (WorldPop, 100 m, building-constrained), placed on the nearest road node.\n"
-            "- **Hospitals** are OSM facilities tagged `emergency=yes`, minus labs, dental, eye and similar clinics. What each can treat is graded by evidence (Emergency capability page).\n"
+            "- **Hospitals** are OSM facilities tagged `emergency=yes`, minus labs, dental, eye and similar clinics, plus 14 added from their own websites. The list may be incomplete: call the hospital before you travel. What each can treat is graded by evidence (Emergency capability page).\n"
             "- **Study area** is a 25 km circle. The outer ring is under-covered partly because hospitals beyond it are not in the model.\n"
             "- **Siting** uses lazy greedy plus 1-swap local search with a submodular upper bound; the bound is relative to the 250 candidate sites.")
         for note in q.get("notes", []):

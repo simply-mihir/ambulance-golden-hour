@@ -112,7 +112,11 @@ installed Chrome (15 browser tests). GitHub Actions ([.github/workflows/ci.yml](
   `python -m scripts.calibrate_traffic trips.csv --source "Fleet GPS, Nov 2026"`. It routes every trip on the
   model graph, takes the median of observed over modelled time, and the API then offers a **Measured** scenario
   next to free flow, normal and peak (with the spread and trips used). Without observed trips there is no
-  measured scenario; nothing is invented.
+  measured scenario; nothing is invented. The repository ships one calibration, from the public BMTC bus GPS
+  dataset of the CNI 2022 hackathon (1,205 source-destination pairs with observed times; 898 usable): buses run
+  **3.19 times slower than the model's normal speeds** (middle half of trips 2.33 to 4.14). That is a pessimistic bound,
+  not an ambulance speed, because buses stop and dwell; the dashboards label it so. Replace it with ambulance or taxi
+  trips when you have them.
 - *Hospital capacity.* Put bed counts and trauma levels in `hospitals.curated_csv`. The Hospitals page then shows
   people per bed for each catchment, and `hospitals.min_beds` can drop small facilities from the network.
   This is a load indicator, not live occupancy.
@@ -206,10 +210,13 @@ limitations, and [docs/demo_script.md](docs/demo_script.md) for the walkthrough.
 
 The project is complete as a planning tool. What it does not claim, and what would need outside input:
 
-- **Capability is evidence-graded, not certified.** 33 hospitals are confirmed from their own websites (sources in
-  [data/capability/curated.csv](data/capability/curated.csv)); 63 have no usable official source and every dashboard flags
-  them "not verified, call before travelling". Reviews and forums were tried and added nothing usable. Phone calls to those
-  hospitals are the only way to close the gap.
+- **Capability is evidence-graded, not certified, and the hospital list may be incomplete.** 33 hospitals are confirmed
+  from their own websites (sources in [data/capability/curated.csv](data/capability/curated.csv)); the other 63 have no
+  usable official source, and a few hospitals (for example Bowring and Lady Curzon, Indira Gandhi Institute of Child
+  Health, Fortis Richmond Road, Command Hospital) were not added without an official statement. This is handled by
+  telling the user rather than by pretending to be complete: every page of both dashboards says "Call the hospital before
+  you travel", and each unverified hospital is flagged "not verified, call before travelling". Only phone calls would
+  close the gap itself.
 - **No live status.** Beds, specialists on duty and ambulance availability are not modelled; travel time is a road
   estimate under a chosen traffic scenario, not a dispatch time.
 - **Clinical definitions are simplified** (for example "stroke" means a neurology service is listed) and should be reviewed

@@ -1,0 +1,11 @@
+{
+  "multiplier": 3.189,
+  "p25": 2.327,
+  "p75": 4.144,
+  "trips_used": 898,
+  "trips_skipped": 159,
+  "by_hour": {},
+  "source": "BMTC bus GPS, one day 7am to 7pm (CNI 2022 hackathon dataset): 1,205 source-destination pairs with observed travel time; 898 usable after routing (3 at the 60-minute cap, 152 too short or off the network)",
+  "calibrated_at_utc": "2026-12-15T08:56:34Z",
+  "note": "Buses stop at every stop and dwell, so this is slower than an ambulance running with priority. Read it as a pessimistic bound, not an ambulance speed. Trips are not tagged by hour."
+}

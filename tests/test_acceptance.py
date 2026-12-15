@@ -262,11 +262,20 @@ def test_busy_ambulances_lower_expected_coverage_and_capacity_is_reported(client
     assert "capacity_known" in h and "people_per_bed" in h["hospitals"][0]
 
 
-def test_measured_scenario_needs_calibration(client) -> None:
+def test_measured_scenario_is_labelled_and_serves(client) -> None:
+    meta = client.get("/api/v1/meta").json()
+    cal = meta["traffic_calibration"]
+    assert cal and cal["trips_used"] > 500 and "slower than an ambulance" in cal["note"]
+    assert meta["traffic_scenarios"]["measured"] == cal["multiplier"]
     r = client.get("/api/v1/overview", params={"threshold_min": 10, "scenario": "measured"})
-    assert r.status_code in (200, 404)
-    if r.status_code == 404:
-        assert r.json()["error"]["code"] == "NO_CALIBRATION"
+    assert r.status_code == 200
+
+
+def test_calibration_refuses_to_invent_data() -> None:
+    import pytest
+    from src.data.calibration import calibrate
+    with pytest.raises(ValueError):
+        calibrate(None, [], "none")   # no trips, no calibration
 
 
 def test_capability_endpoints_answer_who_can_treat_what(client) -> None:

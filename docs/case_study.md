@@ -83,7 +83,7 @@ and the benchmark, which report zero cost mismatches.
 - Dispatch delay and the busy share are single numbers you set, not distributions. Ambulance availability is modelled as
   "nearest base busy, so use the next-nearest" with independent bases; queues and simultaneous calls are not simulated.
 - Peak traffic is an assumed multiplier until observed trips are supplied: `scripts/calibrate_traffic.py` then adds a
-  measured scenario. No observed trips ship with the repository.
+  measured scenario. The repository ships a calibration from public BMTC bus GPS data (x3.19, a pessimistic bound because buses stop); ambulance or taxi trips would be better.
 
 ## 6. What a real deployment would add
 

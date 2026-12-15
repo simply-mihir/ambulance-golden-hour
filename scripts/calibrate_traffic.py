@@ -22,8 +22,11 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("trips_csv", type=Path)
     ap.add_argument("--source", default="observed trips (user supplied)")
+    ap.add_argument("--note", default="", help="Caveat shown next to the measured scenario (what the trips represent)")
     a = ap.parse_args()
     out = calibrate(load_bengaluru_dataset().graph, read_trips(a.trips_csv), a.source)
+    if a.note:
+        out["note"] = a.note
     dest = ROOT / "data" / "calibration" / "traffic.json"
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_text(json.dumps(out, indent=2), encoding="utf-8")

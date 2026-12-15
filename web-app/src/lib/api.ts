@@ -35,7 +35,7 @@ export interface Meta {
   evidence_levels: Evidence[];
   default_evidence: Evidence;
   capacity_known: boolean;
-  traffic_calibration: { multiplier: number; p25: number; p75: number; trips_used: number; source: string } | null;
+  traffic_calibration: { multiplier: number; p25: number; p75: number; trips_used: number; source: string; note?: string } | null;
   core_radius_m: number;
   traffic_scenarios: Record<Scenario, number>;
   data_quality: Record<string, unknown> & { population_represented: number; population_not_in_network?: number };

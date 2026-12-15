@@ -151,7 +151,7 @@ service claim found, a cath lab at Bhagwan Mahaveer Jain (Hexahealth listing), i
 marketing and was not recorded. Patient reviews describe experience, not whether a service exists or runs at night, so
 they would not move a hospital to `confirmed` even if found. These 12 stay unverified and flagged.
 
-Every hospital without a confirmed source shows a "not verified, call before travelling" notice in the dashboards and API.
+Every hospital without a confirmed source shows a "not verified, call before travelling" notice in the dashboards and API. Because the hospital list itself may be incomplete (section 5, round five), every page of both dashboards also carries a standing line: "Call the hospital before you travel."
 
 **What would finish it.** A phone call to each of the 12 hospitals with nothing official, to the Manipal branches for
 round-the-clock cover, and to the group hospitals (Sagar, Hosmat) for the mapped branch. The format of the curated file:

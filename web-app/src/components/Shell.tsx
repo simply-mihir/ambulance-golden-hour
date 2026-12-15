@@ -105,7 +105,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <div className="ml-auto flex items-center gap-2">
             <div className="flex items-center gap-0.5 rounded-full bg-ink/5 p-1 ring-1 ring-ink/10" role="radiogroup" aria-label="Traffic scenario">
               {SCEN.filter(({ id }) => id in meta.traffic_scenarios).map(({ id, Icon, label }) => (
-                <button key={id} role="radio" aria-checked={q.scenario === id} title={`${label} (x${meta.traffic_scenarios[id]})`} onClick={() => set({ scenario: id })}
+                <button key={id} role="radio" aria-checked={q.scenario === id} title={`${label} (x${meta.traffic_scenarios[id]})${id === "measured" && meta.traffic_calibration?.note ? `. ${meta.traffic_calibration.note}` : ""}`} onClick={() => set({ scenario: id })}
                   className={`press relative grid size-8 place-items-center rounded-full ${q.scenario === id ? "text-white" : "text-ink/60 hover:text-ink"}`}>
                   {q.scenario === id && <motion.span layoutId="scen-pill" transition={spring} className="absolute inset-0 rounded-full bg-ink" />}
                   <Icon size={16} weight="bold" className="relative" />
@@ -136,6 +136,9 @@ export function Shell({ children }: { children: ReactNode }) {
             ))}
           </aside>
           <main className="min-w-0">
+            <p role="note" className="no-print mb-3 border-l-2 border-accent/60 pl-3 text-xs leading-relaxed text-ink/70">
+              Call the hospital before you travel. Services and opening hours are graded from public sources, the hospital list may be incomplete, and no bed or specialist availability is known.
+            </p>
             <motion.div key={page} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}>
               {children}
             </motion.div>

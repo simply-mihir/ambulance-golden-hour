@@ -162,13 +162,16 @@ test("busy-ambulance control lowers expected coverage and is shareable", async (
   expect(page.url()).toContain("b=10");
 });
 
-test("measured scenario is absent until calibrated; hospitals explain missing capacity", async ({ page }) => {
+test("measured scenario is labelled as a bus-based bound; hospitals explain missing capacity", async ({ page }) => {
   await page.goto("/app/#/hospitals?t=10&d=0&b=0&k=3&m=ambulance_reach&s=peak&c=underserved_population");
-  await expect(page.getByRole("radio", { name: /Measured traffic/ })).toHaveCount(0);
+  await expect(page.getByRole("radio", { name: /Measured traffic/ })).toHaveAttribute("title", /pessimistic bound/);
   await expect(page.getByText(/No bed counts are loaded/)).toBeVisible();
+  await expect(page.getByRole("note").filter({ hasText: /Call the hospital before you travel/ })).toBeVisible();
   const res = await page.request.get("/api/v1/overview?threshold_min=10&scenario=measured");
-  expect(res.status()).toBe(404);
-  expect((await res.json()).error.code).toBe("NO_CALIBRATION");
+  expect(res.status()).toBe(200);
+  const meta = await (await page.request.get("/api/v1/meta")).json();
+  expect(meta.traffic_calibration.trips_used).toBeGreaterThan(500);
+  expect(meta.traffic_calibration.note).toMatch(/slower than an ambulance/);
 });
 
 test("capability page: evidence changes the answer, patient check explains the nearest hospital", async ({ page }) => {

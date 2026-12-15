@@ -16,9 +16,10 @@ export function Assumptions() {
   const facts: [string, string][] = [
     ["Population", `${int(dq.population_represented)} people, WorldPop 2020, 100 m, placed on the nearest road node`],
     ["Road network", `${int(meta.graph_stats.nodes)} nodes, ${int(meta.graph_stats.edges)} edges, OpenStreetMap snapshot`],
-    ["Hospitals", `${meta.graph_stats.hospitals} facilities tagged emergency=yes; capacity is not modelled`],
+    ["Hospitals", `${meta.graph_stats.hospitals} emergency hospitals: OpenStreetMap plus 14 added from their own websites; capacity is not modelled`],
     ["Wards", `${meta.graph_stats.wards} OpenStreetMap polygons; about 2.4% of people fall outside all of them`],
     ["Traffic", `Uniform multipliers: free flow ${meta.traffic_scenarios.free_flow}, normal ${meta.traffic_scenarios.normal}, peak ${meta.traffic_scenarios.peak}. Peak is an assumption`],
+    ...(meta.traffic_calibration ? [["Measured traffic", `x${meta.traffic_calibration.multiplier} (middle half of trips x${meta.traffic_calibration.p25} to x${meta.traffic_calibration.p75}) from ${int(meta.traffic_calibration.trips_used)} trips: ${meta.traffic_calibration.source}. ${meta.traffic_calibration.note ?? ""}`] as [string, string]] : []),
     ["Travel time", "Road-network estimate, not a dispatch time. No call handling, turnout or live traffic"],
   ];
   return (
