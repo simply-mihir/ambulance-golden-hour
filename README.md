@@ -28,8 +28,30 @@
 
 ---
 
+## Explore the dashboards
+
+Two front ends run over the same engine, so every figure matches. Open either one, no install needed.
+
+| | **React dashboard** | **Streamlit dashboard** |
+|---|---|---|
+| **Open** | [**goldenhour-api-o4lb.onrender.com/app**](https://goldenhour-api-o4lb.onrender.com/app/) | [**goldenhour-bengaluru.streamlit.app**](https://goldenhour-bengaluru.streamlit.app/) |
+| **Best for** | The polished main experience: shareable links, before and after map, printable report | A sidebar-driven analysis view with the sensitivity and robustness studies embedded |
+| **Built with** | React, Vite, TypeScript, Tailwind CSS v4, Framer Motion, Leaflet | Streamlit, Plotly |
+| **Served by** | The FastAPI service itself, at `/app/` (the API root redirects there) | Streamlit Community Cloud, calling the same `CityService` in process |
+| **Hosting** | Render free plan, Docker, 512 MB, low-memory mode | Streamlit Community Cloud free tier |
+| **Pages** | Overview, Station siting, Wards, Hospitals, Capability, Algorithms, Report, Assumptions | Overview, Coverage map, Station siting, Wards and equity, Hospitals, Emergency capability, Algorithms, Assumptions |
+| **Standout features** | Copy link to any exact view, synchronised before and after map, dark mode, keyboard-operable charts, one-page PDF report, loading signal while results compute | Optimality certificate with fairness table, live route finder, sensitivity and robustness studies on the Assumptions page |
+| **Data** | Committed snapshot: 96 hospitals, 13.4 M people, 274k-node road graph | The same snapshot |
+| **Cold start** | Default views answer from a committed precomputed store in milliseconds; an external cron job pings `/health` every 10 minutes so it stays awake | May hibernate after about 12 idle hours (pinged every 3 hours); one click on the wake button restores it |
+| **First load of a new combination** | Computed on demand, one to two minutes, then instant | Computed on demand, then cached |
+| **API** | [Interactive docs at `/docs`](https://goldenhour-api-o4lb.onrender.com/docs) | Not exposed |
+| **Run locally** | `uvicorn src.api.app:app --port 8000`, then open `/app/` | `streamlit run dashboard/streamlit_app.py` |
+
+---
+
 ## Contents
 
+- [Explore the dashboards](#explore-the-dashboards)
 - [At a glance](#at-a-glance)
   - [What this project demonstrates](#what-this-project-demonstrates)
 - [Overview](#overview)
@@ -111,10 +133,7 @@ The study area is a 25 km radius around central Bengaluru: 274,317 road nodes, 6
 
 ## Live demos
 
-| Interface | Link | Notes |
-|---|---|---|
-| React dashboard and API | [goldenhour-api-o4lb.onrender.com/app](https://goldenhour-api-o4lb.onrender.com/app/) | Render free plan, 512 MB. The API docs are at [`/docs`](https://goldenhour-api-o4lb.onrender.com/docs) |
-| Streamlit dashboard | [goldenhour-bengaluru.streamlit.app](https://goldenhour-bengaluru.streamlit.app/) | Streamlit Community Cloud; hibernates after about 12 idle hours, one click wakes it |
+The two dashboards are compared in [Explore the dashboards](#explore-the-dashboards) above.
 
 Both run the committed snapshot, so what you see is what a fresh clone produces. Free hosting has limits worth knowing:
 
